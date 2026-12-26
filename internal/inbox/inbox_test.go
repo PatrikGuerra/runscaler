@@ -215,6 +215,25 @@ func TestConfigRequestAppliesOnlyEditableFields(t *testing.T) {
 	h.assertInboxEmpty()
 }
 
+func TestPanelPreservesAutomaticStandby(t *testing.T) {
+	h := newHarness(t)
+	data, err := os.ReadFile(h.opts.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, h.opts.ConfigPath, []byte(strings.Replace(string(data), "min-runners = 0", `min-runners = "auto"`, 1)))
+	c := editableFrom(h.configTree())
+	c.LogLevel = "debug"
+	h.request(configRequest(c))
+	if !processOnce(context.Background(), h.opts) {
+		t.Fatalf("config rejected: %+v", h.result())
+	}
+	tree := h.configTree()
+	if tree["min-runners"] != "auto" || tree["log-level"] != "debug" {
+		t.Fatal("editing the log level should preserve automatic standby")
+	}
+}
+
 func TestUnknownFieldRejectsWholeRequest(t *testing.T) {
 	h := newHarness(t)
 	before, _ := os.ReadFile(h.opts.ConfigPath)

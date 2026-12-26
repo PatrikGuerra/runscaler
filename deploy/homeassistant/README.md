@@ -15,6 +15,8 @@ runscaler (este fork): internal/inbox valida o pedido → aplica → drain → r
 
 O `internal/inbox` aceita só uma lista fechada de campos. Um pedido não consegue ligar o `dind`, trocar a rede nem montar volumes. O contrato JSON está em `internal/inbox/testdata/contract/`.
 
+Com `min-runners = "auto"`, o painel mostra 0 e preserva o modo automático ao salvar outros campos. Escolher 1 fixa um runner em espera. Para voltar ao modo automático ou fixar 0, edite o `config.toml` e reinicie o serviço.
+
 ## Instalar no host
 
 1. Crie a pasta de troca. Os dois lados rodam como uid 0, então `root` é o dono:

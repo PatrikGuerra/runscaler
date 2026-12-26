@@ -57,7 +57,7 @@ func init() {
 	flags.String("token", "", "Personal access token")
 	registerGitHubAppFlags(flags)
 	flags.Int("max-runners", config.DefaultMaxRunners, "Maximum number of runners")
-	flags.Int("min-runners", 0, "Minimum number of runners")
+	flags.String("min-runners", "0", "Minimum idle runners, or auto for one temporary spare")
 	flags.StringSlice("labels", nil, "Runner labels (comma-separated)")
 	flags.String("runner-group", config.DefaultRunnerGroup, "Runner group name")
 	flags.String("runner-image", config.DefaultRunnerImage, "Docker image for runners")
@@ -76,7 +76,6 @@ func init() {
 	flags.String("tart-runner-dir", "", "Runner binary path inside VM")
 	flags.Int("tart-cpu", 0, "Number of CPU cores for each VM (0 = use image default)")
 	flags.Int("tart-memory", 0, "Memory in MB for each VM (0 = use image default)")
-	flags.Int("tart-pool-size", 0, "Number of pre-warmed VMs to keep ready (0 = disabled)")
 	flags.String("tart-net-bridged", "", "Host interface to bridge each VM to instead of Tart's NAT (e.g. en0)")
 	flags.Bool("tart-net-softnet", false, "Boot each VM with Tart's Softnet isolation (tart run --net-softnet)")
 	flags.String("tart-net-softnet-allow", "", "Softnet allow rules passed to tart run --net-softnet-allow (requires --tart-net-softnet)")
@@ -126,7 +125,6 @@ func init() {
 	viper.BindPFlag("tart.runner-dir", flags.Lookup("tart-runner-dir"))
 	viper.BindPFlag("tart.cpu", flags.Lookup("tart-cpu"))
 	viper.BindPFlag("tart.memory", flags.Lookup("tart-memory"))
-	viper.BindPFlag("tart.pool-size", flags.Lookup("tart-pool-size"))
 	viper.BindPFlag("tart.net-bridged", flags.Lookup("tart-net-bridged"))
 	viper.BindPFlag("tart.net-softnet", flags.Lookup("tart-net-softnet"))
 	viper.BindPFlag("tart.net-softnet-allow", flags.Lookup("tart-net-softnet-allow"))
@@ -320,13 +318,9 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 		}
 	}
 
-	// A self-updated deployment with an older config must keep starting.
-	// Strict warnings fail `runner validate`; deprecations remain advisory.
+	// Unknown config keys are warnings at startup and errors in runner validate.
 	for _, w := range cfg.Warnings {
 		logger.Warn(w)
-	}
-	for _, d := range cfg.Deprecations {
-		logger.Warn(d)
 	}
 	warnOutdatedService(logger, cfg.EffectiveDrainTimeout())
 
@@ -604,8 +598,8 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 
 	// Nothing is reclaimed here at exit, by design. Every store has a
 	// lifecycle that outlives this process: the shared volume holds handoff
-	// data for runs still in flight across a restart, and images, build
-	// cache and cache volumes belong to the daemon or to the next job.
+	// data for runs still in flight across a restart, and images and build
+	// cache belong to the daemon.
 	// Reclamation belongs to the periodic sweepers and the disk guard
 	// above, which is also what keeps a self-update from deleting anything
 	// a workflow is mid-way through using.
@@ -658,9 +652,6 @@ func runScaleSetController(ctx context.Context, deps managerDeps, rt *scaleSetRu
 	// Set user agent info
 	scalesetClient.SetSystemInfo(config.NewSystemInfo(scaleSet.ID, version))
 
-	// Create the instance provider once; it persists across reconnections.
-	instanceProvider := rt.newProvider(ctx, deps)
-
 	// deps.guard is a *diskguard.Guard; only wrap it into the controller.DiskChecker
 	// option when non-nil so a disabled guard doesn't become a non-nil
 	// interface holding a nil pointer (which would panic the first time
@@ -684,7 +675,12 @@ func runScaleSetController(ctx context.Context, deps managerDeps, rt *scaleSetRu
 	if sweeper != nil {
 		controllerOpts = append(controllerOpts, controller.WithStartFailureNotifier(sweeper.Trigger))
 	}
-	s = controller.NewScaleSetController(scaleSet.ID, rt.config.MinRunners, rt.maxRunners, instanceProvider, scalesetClient, rt.logger, controllerOpts...)
+	if rt.config.MinRunners.Auto {
+		controllerOpts = append(controllerOpts, controller.WithAutoMinRunners())
+	}
+	// Create the instance provider once; it persists across reconnections.
+	instanceProvider := rt.newProvider(deps)
+	s = controller.NewScaleSetController(scaleSet.ID, rt.config.MinRunners.Fixed, rt.maxRunners, instanceProvider, scalesetClient, rt.logger, controllerOpts...)
 	defer s.Shutdown(context.WithoutCancel(ctx))
 	if sweeper != nil {
 		// Deferred after Shutdown, so it runs first: Shutdown removes
@@ -725,25 +721,33 @@ func runScaleSetController(ctx context.Context, deps managerDeps, rt *scaleSetRu
 	}
 	sessionID := fmt.Sprintf("%s-%s", hostname, rt.config.ScaleSetName)
 
-	// Reconnection loop: recreate session + listener on transient failures
+	// Recreate the session and listener on transient failures.
+	return keepListening(listenCtx, rt.config.ScaleSetName, deps.health, rt.logger, func(onReady func()) error {
+		rt.logger.Info("Listening for jobs",
+			slog.Int("maxRunners", rt.maxRunners),
+			slog.Any("minRunners", rt.config.MinRunners.ConfigValue()),
+		)
+		return listenOnce(listenCtx, scalesetClient, scaleSet.ID, sessionID, rt.maxRunners, s, recorder, rt.logger, onReady)
+	})
+}
+
+// keepListening runs listen until ctx ends, reconnecting after a backoff each
+// time it fails. It publishes the connection state of the scale set called
+// name to status, which may be nil; listen calls onReady once it is connected.
+func keepListening(ctx context.Context, name string, status *health.HealthServer, logger *slog.Logger, listen func(onReady func()) error) error {
 	var reconnect listenerBackoff
 
 	for {
-		rt.logger.Info("Listening for jobs",
-			slog.Int("maxRunners", rt.maxRunners),
-			slog.Int("minRunners", rt.config.MinRunners),
-		)
-
 		listenStart := time.Now()
-		if deps.health != nil {
-			deps.health.MarkDisconnected(rt.config.ScaleSetName, "connecting")
+		if status != nil {
+			status.MarkDisconnected(name, "connecting")
 		}
-		listenErr := listenOnce(listenCtx, scalesetClient, scaleSet.ID, sessionID, rt.maxRunners, s, recorder, rt.logger, func() {
-			if deps.health != nil {
-				deps.health.MarkConnected(rt.config.ScaleSetName)
+		listenErr := listen(func() {
+			if status != nil {
+				status.MarkConnected(name)
 			}
 		})
-		if listenCtx.Err() != nil || errors.Is(listenErr, context.Canceled) {
+		if ctx.Err() != nil || errors.Is(listenErr, context.Canceled) {
 			// Clean exit: the parent context was canceled (SIGTERM/SIGINT or
 			// another scale set encountered a permanent failure).
 			return nil
@@ -755,14 +759,14 @@ func runScaleSetController(ctx context.Context, deps managerDeps, rt *scaleSetRu
 		// A listener that stayed connected for a while failed afresh, so the
 		// ramp starts over and the reconnect is quick.
 		delay := reconnect.next(time.Since(listenStart), listenErr)
-		rt.logger.Warn("Listener disconnected, will reconnect",
+		logger.Warn("Listener disconnected, will reconnect",
 			slog.Any("error", listenErr),
 			slog.Duration("backoff", delay),
 		)
-		if deps.health != nil {
-			deps.health.MarkDisconnected(rt.config.ScaleSetName, listenErr.Error())
+		if status != nil {
+			status.MarkDisconnected(name, listenerDisconnectReason(listenErr))
 		}
-		if backoff.Sleep(listenCtx, delay) != nil {
+		if backoff.Sleep(ctx, delay) != nil {
 			return nil
 		}
 	}
@@ -780,6 +784,13 @@ const (
 )
 
 type listenerBackoff struct{ failures int }
+
+// listenerDisconnectReason is what /healthz and runner status show for a
+// listener that failed with err. /healthz can be reachable from the network,
+// so it gets safeAPIError's category; the full error stays in the log.
+func listenerDisconnectReason(err error) string {
+	return "listener disconnected: " + safeAPIError(err).Error()
+}
 
 // next returns how long to wait before reconnecting a listener that had
 // been connected for connectedFor and then failed with err.
@@ -875,7 +886,7 @@ func scaleSetProblems(cfg config.Config, scaleSets []config.ScaleSetConfig) []er
 				problems = append(problems, fmt.Errorf("scaleset[%d] %q: docker.native-actions-cache requires actions-cache.enabled", i, scaleSets[i].ScaleSetName))
 			}
 			if scaleSets[i].Docker.ActionsCacheURL != cfg.ActionsCache.AdvertiseURL {
-				problems = append(problems, fmt.Errorf("scaleset[%d] %q: docker.native-actions-cache requires docker.actions-cache-url to match actions-cache.advertise-url", i, scaleSets[i].ScaleSetName))
+				problems = append(problems, fmt.Errorf("scaleset[%d] %q: docker.native-actions-cache uses actions-cache.advertise-url; remove docker.actions-cache-url or disable native-actions-cache to select an external receiver", i, scaleSets[i].ScaleSetName))
 			}
 		}
 	}

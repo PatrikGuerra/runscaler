@@ -51,14 +51,13 @@ type DockerProvider struct {
 	workspaceRoot         string
 	workspaceMu           sync.Mutex
 	workspaces            map[string]*runnerWorkspace
-	sharedVolume          string                    // container path of the shared volume ("" = disabled)
-	sharedVolumeName      string                    // named volume backing the shared-volume mount
-	cacheVolumes          []config.CacheVolumeMount // persistent named cache volumes (never cleaned up)
-	network               string                    // pre-existing network to attach containers to ("" = default bridge)
-	memoryBytes           int64                     // container memory limit in bytes (0 = unlimited)
-	nanoCPUs              int64                     // container CPU limit in nanoseconds (0 = unlimited)
-	pidsLimit             int64                     // container pids limit (0 = unlimited)
-	platform              *ocispec.Platform         // nil = use host default
+	sharedVolume          string            // container path of the shared volume ("" = disabled)
+	sharedVolumeName      string            // named volume backing the shared-volume mount
+	network               string            // pre-existing network to attach containers to ("" = default bridge)
+	memoryBytes           int64             // container memory limit in bytes (0 = unlimited)
+	nanoCPUs              int64             // container CPU limit in nanoseconds (0 = unlimited)
+	pidsLimit             int64             // container pids limit (0 = unlimited)
+	platform              *ocispec.Platform // nil = use host default
 	logger                *slog.Logger
 	readiness             bool
 	readyTimeout          time.Duration
@@ -99,9 +98,6 @@ func NewDockerProviderWithCoordinator(ss config.ScaleSetConfig, client DockerAPI
 		readyPoll:        500 * time.Millisecond,
 		imageCoordinator: coordinator,
 	}
-	// Validate() already surfaced parse errors before startup; on error no
-	// cache volumes are mounted rather than a partial set.
-	p.cacheVolumes, _ = ss.Docker.ParseCacheVolumes()
 	if ss.Docker.Platform != "" {
 		p.platform = parsePlatform(ss.Docker.Platform)
 	}
@@ -157,27 +153,14 @@ func (p *DockerProvider) StartInstance(ctx context.Context, name string, jitConf
 			groupAdd = append(groupAdd, "0")
 		}
 	}
-	// Named volume mounts (shared + cache); their targets need ownership
-	// fixed before the runner starts.
+	// Fix ownership of mounted volume directories before the runner starts.
 	var volumeTargets []string
 	if workspace != nil {
 		volumeTargets = append(volumeTargets, runnerWorkPath)
 	}
 	if p.sharedVolume != "" {
-		mounts = append(mounts, mount.Mount{
-			Type:   mount.TypeVolume,
-			Source: p.sharedVolumeName,
-			Target: p.sharedVolume,
-		})
+		mounts = append(mounts, p.sharedVolumeMount())
 		volumeTargets = append(volumeTargets, p.sharedVolume)
-	}
-	for _, cv := range p.cacheVolumes {
-		mounts = append(mounts, mount.Mount{
-			Type:   mount.TypeVolume,
-			Source: cv.Volume,
-			Target: cv.Path,
-		})
-		volumeTargets = append(volumeTargets, cv.Path)
 	}
 
 	hostConfig := &container.HostConfig{
@@ -240,6 +223,10 @@ func (p *DockerProvider) StartInstance(ctx context.Context, name string, jitConf
 	return c.ID, nil
 }
 
+func (p *DockerProvider) sharedVolumeMount() mount.Mount {
+	return mount.Mount{Type: mount.TypeVolume, Source: p.sharedVolumeName, Target: p.sharedVolume}
+}
+
 // ensureRunnerImage repairs a missing local cache entry before Docker creates
 // a runner. The controller normally pulls images during startup, but the
 // daemon cache may be pruned while the controller remains running.
@@ -276,11 +263,7 @@ func (p *DockerProvider) pullDockerImage(ctx context.Context, image string) erro
 	p.logger.Info("Runner image is missing locally, pulling it", slog.String("image", image))
 	pullCtx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
-	options := dockerclient.ImagePullOptions{}
-	if p.platform != nil {
-		options.Platforms = []ocispec.Platform{*p.platform}
-	}
-	response, err := p.dockerClient.ImagePull(pullCtx, image, options)
+	response, err := PullDockerImage(pullCtx, p.dockerClient, image, p.platform)
 	if err != nil {
 		return fmt.Errorf("failed to pull runner image %s: %w", image, err)
 	}

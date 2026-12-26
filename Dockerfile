@@ -1,6 +1,6 @@
 # Cross-compiles on the build machine and ends in scratch, so an arm64 image
 # builds on a plain x86 runner without QEMU (the last stage has no RUN).
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS builder
 
 ENV GOTOOLCHAIN=local
 RUN apk add --no-cache ca-certificates

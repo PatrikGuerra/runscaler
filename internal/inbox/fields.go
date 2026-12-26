@@ -85,7 +85,11 @@ func (c EditableConfig) apply(tree map[string]any) error {
 	tree["name"] = c.Name
 	tree["max-runners"] = int64(c.MaxRunners)
 	tree["concurrent"] = int64(c.Concurrent)
-	tree["min-runners"] = int64(c.MinRunners)
+	// The panel represents "auto" as its fixed floor (zero). Preserve it
+	// when the user saves other settings without changing that floor.
+	if tree["min-runners"] != "auto" || c.MinRunners != 0 {
+		tree["min-runners"] = int64(c.MinRunners)
+	}
 	tree["runner-image"] = c.RunnerImage
 	tree["drain-timeout"] = c.DrainTimeout
 	tree["log-level"] = c.LogLevel
