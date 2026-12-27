@@ -11,13 +11,20 @@ import (
 )
 
 type ReadAPI struct {
-	Config   Config
-	Snapshot func() health.HealthResponse
+	RequestDrain func()
+	operations   *operations
+	Config       Config
+	Snapshot     func() health.HealthResponse
 }
 
 func (api ReadAPI) handler(managerID string) authorizedHandler {
 	return func(w http.ResponseWriter, r *http.Request, client Client) int {
 		grants := client.Grants
+		if api.operations != nil {
+			if code := api.operations.route(w, r, client); code != 0 {
+				return code
+			}
+		}
 		var action string
 		switch r.URL.Path {
 		case "/api/v2/capabilities":
@@ -57,6 +64,9 @@ func (api ReadAPI) capabilities(managerID string, g Grants) map[string]any {
 		if g.Allows(action, "", "") {
 			actions = append(actions, action)
 		}
+	}
+	if api.operations != nil && api.operations.canRestart(g) {
+		actions = append(actions, "restart")
 	}
 	if len(actions) > 0 {
 		for _, ss := range api.Config.ScaleSets {

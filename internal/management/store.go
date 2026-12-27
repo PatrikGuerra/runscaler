@@ -93,7 +93,19 @@ func (s *Store) initialize(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, "PRAGMA user_version=2"); err != nil {
 			return err
 		}
+		fallthrough
 	case 2:
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE operations (
+			id TEXT PRIMARY KEY NOT NULL, actor TEXT NOT NULL REFERENCES clients(id),
+			intent TEXT NOT NULL, fingerprint BLOB NOT NULL, boot TEXT NOT NULL,
+			state TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE(actor,intent)
+		)`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "PRAGMA user_version=3"); err != nil {
+			return err
+		}
+	case 3:
 	default:
 		return errors.New("unsupported management schema version")
 	}

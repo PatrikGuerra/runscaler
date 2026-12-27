@@ -46,6 +46,12 @@ func StartHTTPS(cfg HTTPSConfig, api ReadAPI, logger *slog.Logger) (func(), erro
 		store.Close()
 		return nil, err
 	}
+	api.operations, err = store.startOperations(cfg.Supervised, api, logger)
+	if err != nil {
+		listener.Close()
+		store.Close()
+		return nil, errors.New("cannot reconcile management operations")
+	}
 	settings := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}}
 	handler := limitRequests(cfg, store.protect(cfg, logger, api.handler(store.managerID)))
 	stop := serve(tls.NewListener(listener, settings), handler, logger, true)

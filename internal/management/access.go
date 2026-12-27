@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -75,8 +76,11 @@ func (s *Store) protect(cfg HTTPSConfig, logger *slog.Logger, next authorizedHan
 }
 
 func operationName(r *http.Request) string {
+	if strings.HasPrefix(r.URL.Path, "/api/v2/operations/") {
+		return "operations:read"
+	}
 	switch r.URL.Path {
-	case "/api/v2/capabilities", "/api/v2/status", "/api/v2/config":
+	case "/api/v2/capabilities", "/api/v2/status", "/api/v2/config", "/api/v2/actions/restart":
 		return r.URL.Path
 	default:
 		return "unknown"

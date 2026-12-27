@@ -196,7 +196,7 @@ var startManager = func(cmd *cobra.Command) error {
 	})
 	startInbox = inboxStarter(runCtx, requestDrain, cancelRun)
 
-	return runManager(runCtx, cfg, drain)
+	return runManager(runCtx, cfg, drain, requestDrain)
 }
 
 // explainLockError adds the operator action to lock failures that have one.
@@ -293,7 +293,7 @@ jobs — scaling runners up and down until interrupted.`,
 	},
 }
 
-func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) error {
+func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}, requestDrain func()) error {
 	if err := cfg.ValidateGlobal(); err != nil {
 		return fmt.Errorf("invalid global configuration: %w", err)
 	}
@@ -570,7 +570,7 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 		defer closeAPI()
 	}
 	if https.Enabled {
-		reads := management.ReadAPI{Config: public, Snapshot: healthServer.Snapshot}
+		reads := management.ReadAPI{Config: public, Snapshot: healthServer.Snapshot, RequestDrain: requestDrain}
 		closeHTTPS, err := management.StartHTTPS(https, reads, logger)
 		if err != nil {
 			return fmt.Errorf("start management HTTPS: %w", err)

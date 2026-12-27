@@ -11,6 +11,7 @@ import (
 )
 
 type HTTPSConfig struct {
+	Supervised        bool   `toml:"supervised"`
 	Enabled           bool   `toml:"enabled"`
 	Address           string `toml:"address"`
 	Port              int    `toml:"port"`
