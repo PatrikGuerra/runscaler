@@ -71,4 +71,4 @@ Read the public projection of the running configuration. The response contains `
 | `scale_sets[]` | Resolved groups with name, provider, `min_runners` (integer or `"auto"`), effective `max_runners` and `retry` timing |
 | `scale_sets[].docker` | Docker memory in MB, CPU cores and process limit. Zero means unlimited. Omitted for Tart. |
 
-The projection excludes credentials, registration URLs, host paths, network settings, volumes and arbitrary environment values. Edit the manager configuration through the installation's existing workflow. This branch can run independently of the Home Assistant fork additions.
+The projection excludes credentials, registration URLs, host paths, network settings, volumes and arbitrary environment values. Edit the manager configuration through the installation's existing workflow. You can enable the API and the [Home Assistant file exchange](../FORK.md) independently.
