@@ -60,11 +60,18 @@ func (cfg HTTPSConfig) validate() error {
 			return errors.New("management requires clean absolute TLS and database paths")
 		}
 	}
-	dir, err := os.Lstat(filepath.Dir(cfg.Database))
+	return validateDatabase(cfg.Database)
+}
+
+func validateDatabase(path string) error {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return errors.New("management database requires a clean absolute path")
+	}
+	dir, err := os.Lstat(filepath.Dir(path))
 	if err != nil || !dir.IsDir() || dir.Mode().Perm()&0077 != 0 {
 		return errors.New("management database requires a private directory")
 	}
-	info, err := os.Lstat(cfg.Database)
+	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
