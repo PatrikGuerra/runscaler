@@ -83,7 +83,17 @@ func (s *Store) initialize(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO manager(id) VALUES (?)", uuid.NewString()); err != nil {
 			return err
 		}
+		fallthrough
 	case 1:
+		if _, err := tx.ExecContext(ctx, `CREATE TRIGGER retain_audit AFTER INSERT ON audit BEGIN
+			DELETE FROM audit WHERE id <= NEW.id - 4096;
+		END`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "PRAGMA user_version=2"); err != nil {
+			return err
+		}
+	case 2:
 	default:
 		return errors.New("unsupported management schema version")
 	}

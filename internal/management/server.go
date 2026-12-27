@@ -37,15 +37,28 @@ func StartHTTPS(cfg HTTPSConfig, logger *slog.Logger) (func(), error) {
 	if err != nil {
 		return nil, errors.New("invalid management TLS certificate or key")
 	}
+	store, err := OpenStore(context.Background(), cfg.Database)
+	if err != nil {
+		return nil, errors.New("cannot open private management database")
+	}
 	listener, err := net.Listen("tcp", net.JoinHostPort(cfg.Address, strconv.Itoa(cfg.Port)))
 	if err != nil {
+		store.Close()
 		return nil, err
 	}
 	settings := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}}
-	deny := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	deny := func(w http.ResponseWriter, r *http.Request, client Client) int {
 		w.WriteHeader(http.StatusForbidden)
-	})
-	return serve(tls.NewListener(listener, settings), limitRequests(cfg, deny), logger, true), nil
+		return http.StatusForbidden
+	}
+	handler := limitRequests(cfg, store.protect(cfg, logger, deny))
+	stop := serve(tls.NewListener(listener, settings), handler, logger, true)
+	return func() {
+		stop()
+		if err := store.Close(); err != nil {
+			logger.Warn("Management database close failed")
+		}
+	}, nil
 }
 
 type serverErrors struct{ logger *slog.Logger }

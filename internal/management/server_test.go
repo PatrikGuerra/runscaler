@@ -73,7 +73,7 @@ func TestHTTPSLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		res.Body.Close()
-		if res.StatusCode != http.StatusForbidden || res.TLS == nil {
+		if res.StatusCode != http.StatusUnauthorized || res.TLS == nil {
 			t.Fatalf("%s: %d", path, res.StatusCode)
 		}
 	}
