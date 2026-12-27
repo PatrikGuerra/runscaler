@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -58,6 +59,14 @@ func TestHTTPSLifecycle(t *testing.T) {
 	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, Timeout: 2 * time.Second}
+	large, err := client.Post("https://"+addr+"/api/v2/status", "application/json", strings.NewReader(strings.Repeat("x", int(cfg.BodyBytes)+1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	large.Body.Close()
+	if large.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body: %d", large.StatusCode)
+	}
 	for _, path := range []string{"/healthz", "/readyz", "/api/v1/status", "/api/v2/status"} {
 		res, err := client.Get("https://" + addr + path)
 		if err != nil {
