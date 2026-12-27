@@ -62,6 +62,42 @@ Prepare primeiro o [Docker exclusivo para os runners](isolamento.md). O Compose 
          - /opt/runscaler/exchange:/runscaler-exchange
    ```
 
+## API local opcional
+
+A imagem `v0.23.0-ha.4` inclui as três consultas da [API de leitura](../../docs/management-api.md). O HA continua usando `/healthz` e a pasta de troca com a API ligada ou desligada.
+
+Para ativá-la, crie uma pasta privada no host e inclua as linhas abaixo nas seções existentes do serviço `runscaler`. A pasta pertence ao UID do gerenciador, que é 0 neste Compose. Mantenha o socket fora dos volumes do HA e dos jobs.
+
+```bash
+sudo install -d -o root -g root -m 0700 /opt/runscaler/api-v1
+```
+
+```yaml
+    environment:
+      RUNNER_API_SOCKET: /run/runscaler-api/runner.sock
+    volumes:
+      - type: bind
+        source: /opt/runscaler/api-v1
+        target: /run/runscaler-api
+        bind:
+          create_host_path: false
+```
+
+Aguarde a fila e a caixa de entrada ficarem vazias antes de recriar o gerenciador. O socket tem modo `0600`. Execute as consultas no host com a conta proprietária.
+
+```bash
+cd /opt/runscaler
+sudo docker compose config --quiet
+sudo docker compose up -d --no-deps runscaler
+curl -fsS --retry 30 --retry-delay 2 --retry-connrefused --max-time 5 http://127.0.0.1:8089/readyz
+for recurso in capabilities status config; do
+  sudo curl -fsS --unix-socket /opt/runscaler/api-v1/runner.sock "http://localhost/api/v1/$recurso"
+  echo
+done
+```
+
+Para desligar a API, remova a variável e a montagem dedicada e recrie apenas o gerenciador. Preserve `RUNNER_EXCHANGE_DIR`, a pasta de troca e o socket do Docker exclusivo. Se precisar voltar à imagem anterior, restaure a tag que funcionava e mantenha o isolamento.
+
 ## Conferir o isolamento
 
 Com o gerenciador ativo, execute `sudo ./verificar-isolamento.sh` no host a partir desta pasta. A verificação compara os dois serviços e os caminhos de montagem. Os testes de rede e de carga aparecem em [isolamento.md](isolamento.md).

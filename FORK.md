@@ -56,7 +56,9 @@ Para consultar a configuração somente quando ela mudar, compare `config_revisi
 
 ## Qual versão contém cada recurso?
 
-A `main` reúne os três recursos. O [Compose de referência](deploy/homeassistant/compose.yaml) fixa a imagem `v0.23.0-ha.3`. Essa imagem contém o canal por arquivos e antecede a API. O isolamento depende da configuração do host e da montagem do socket. Para usar a API, compile a `main` com o [Dockerfile](Dockerfile) ou escolha uma imagem que inclua o commit `d46af2c`.
+O [Compose de referência](deploy/homeassistant/compose.yaml) usa a [imagem `v0.23.0-ha.4`](https://github.com/PatrikGuerra/runscaler/actions/runs/52149683652) para Linux ARM64 e AMD64. A imagem inclui a API de leitura, que fica desligada por padrão. O [guia de instalação](deploy/homeassistant/README.md) mostra como ativar o socket privado mantendo a integração do HA por arquivos.
+
+A imagem `v0.23.0-ha.3` também aceita pedidos por arquivos e antecede a API. Nas duas versões, o isolamento dos runners depende do serviço Docker dedicado e da montagem do socket no host.
 
 O [workflow de imagens do fork](.github/workflows/images.yml) publica para Linux ARM64 e AMD64 ao receber uma tag `v*-ha.*`. O Compose mantém essa versão até você trocar a tag e recriar o contêiner.
 
