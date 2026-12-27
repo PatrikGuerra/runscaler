@@ -1,9 +1,11 @@
 package management
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,7 +23,7 @@ func Start(path string, handler http.Handler, logger *slog.Logger) (func(), erro
 	if err != nil {
 		return nil, err
 	}
-	return serve(listener, handler, logger), nil
+	return serve(listener, handler, logger, false), nil
 }
 
 func StartHTTPS(cfg HTTPSConfig, logger *slog.Logger) (func(), error) {
@@ -43,11 +45,19 @@ func StartHTTPS(cfg HTTPSConfig, logger *slog.Logger) (func(), error) {
 	deny := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 	})
-	return serve(tls.NewListener(listener, settings), deny, logger), nil
+	return serve(tls.NewListener(listener, settings), limitRequests(cfg, deny), logger, true), nil
 }
 
-func serve(listener net.Listener, handler http.Handler, logger *slog.Logger) func() {
+type serverErrors struct{ logger *slog.Logger }
+
+func (s serverErrors) Write(p []byte) (int, error) {
+	s.logger.Warn("Management HTTP connection failed")
+	return len(p), nil
+}
+
+func serve(listener net.Listener, handler http.Handler, logger *slog.Logger, graceful bool) func() {
 	server := &http.Server{
+		ErrorLog:          log.New(serverErrors{logger}, "", 0),
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -59,11 +69,20 @@ func serve(listener net.Listener, handler http.Handler, logger *slog.Logger) fun
 	go func() {
 		defer close(done)
 		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Error("Management API stopped", slog.Any("error", err))
+			logger.Error("Management API listener stopped unexpectedly")
 		}
 	}()
 	return func() {
-		_ = server.Close()
+		if graceful {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if err := server.Shutdown(ctx); err != nil {
+				logger.Warn("Management HTTPS shutdown deadline exceeded")
+				_ = server.Close()
+			}
+		} else {
+			_ = server.Close()
+		}
 		<-done
 	}
 }

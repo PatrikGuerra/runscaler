@@ -70,6 +70,10 @@ func TestLoadHTTPSConfig(t *testing.T) {
 		t.Fatalf("disabled: %+v %v", cfg, err)
 	}
 	body := fmt.Sprintf("enabled=true\nport=8443\ncertificate=%q\nkey=%q\ndatabase=%q\n", c.Certificate, c.Key, c.Database)
+	if _, err := load(body); err == nil {
+		t.Fatal("missing bind address accepted")
+	}
+	body += "address='127.0.0.1'\n"
 	if cfg, err := load(body); err != nil || !cfg.Enabled || cfg.Address != "127.0.0.1" || cfg.Concurrency < 1 {
 		t.Fatalf("enabled: %+v %v", cfg, err)
 	}

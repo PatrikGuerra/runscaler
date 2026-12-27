@@ -31,7 +31,7 @@ func LoadHTTPSConfig(path string) (HTTPSConfig, error) {
 		return HTTPSConfig{}, err
 	}
 	defer f.Close()
-	cfg := HTTPSConfig{Address: "127.0.0.1", BodyBytes: 65536, Concurrency: 8, RequestsPerMinute: 300}
+	cfg := HTTPSConfig{BodyBytes: 65536, Concurrency: 8, RequestsPerMinute: 300}
 	if err := toml.NewDecoder(f).DisallowUnknownFields().Decode(&cfg); err != nil {
 		return HTTPSConfig{}, errors.New("invalid management TOML")
 	}
