@@ -1,6 +1,7 @@
 package management
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -19,6 +21,32 @@ func Start(path string, handler http.Handler, logger *slog.Logger) (func(), erro
 	if err != nil {
 		return nil, err
 	}
+	return serve(listener, handler, logger), nil
+}
+
+func StartHTTPS(cfg HTTPSConfig, logger *slog.Logger) (func(), error) {
+	if !cfg.Enabled {
+		return func() {}, nil
+	}
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+	pair, err := tls.LoadX509KeyPair(cfg.Certificate, cfg.Key)
+	if err != nil {
+		return nil, errors.New("invalid management TLS certificate or key")
+	}
+	listener, err := net.Listen("tcp", net.JoinHostPort(cfg.Address, strconv.Itoa(cfg.Port)))
+	if err != nil {
+		return nil, err
+	}
+	settings := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}}
+	deny := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+	return serve(tls.NewListener(listener, settings), deny, logger), nil
+}
+
+func serve(listener net.Listener, handler http.Handler, logger *slog.Logger) func() {
 	server := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
@@ -37,7 +65,7 @@ func Start(path string, handler http.Handler, logger *slog.Logger) (func(), erro
 	return func() {
 		_ = server.Close()
 		<-done
-	}, nil
+	}
 }
 
 func listenPrivate(path string) (net.Listener, error) {

@@ -3,7 +3,6 @@ package management
 import (
 	"crypto/tls"
 	"errors"
-
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -42,6 +41,9 @@ func LoadHTTPSConfig(path string) (HTTPSConfig, error) {
 	if err := cfg.validate(); err != nil {
 		return HTTPSConfig{}, err
 	}
+	if _, err := tls.LoadX509KeyPair(cfg.Certificate, cfg.Key); err != nil {
+		return HTTPSConfig{}, errors.New("invalid management TLS certificate or key")
+	}
 	return cfg, nil
 }
 
@@ -57,9 +59,6 @@ func (cfg HTTPSConfig) validate() error {
 		if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 			return errors.New("management requires clean absolute TLS and database paths")
 		}
-	}
-	if _, err := tls.LoadX509KeyPair(cfg.Certificate, cfg.Key); err != nil {
-		return errors.New("invalid management TLS certificate or key")
 	}
 	dir, err := os.Lstat(filepath.Dir(cfg.Database))
 	if err != nil || !dir.IsDir() || dir.Mode().Perm()&0077 != 0 {

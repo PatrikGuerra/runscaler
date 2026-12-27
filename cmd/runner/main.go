@@ -33,6 +33,7 @@ import (
 	"github.com/ysya/runscaler/internal/health"
 	"github.com/ysya/runscaler/internal/layout"
 	runnerlock "github.com/ysya/runscaler/internal/lock"
+	"github.com/ysya/runscaler/internal/management"
 	"github.com/ysya/runscaler/internal/metrics"
 	"github.com/ysya/runscaler/internal/provider"
 	"github.com/ysya/runscaler/internal/regsweep"
@@ -296,6 +297,10 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 	if err := cfg.ValidateGlobal(); err != nil {
 		return fmt.Errorf("invalid global configuration: %w", err)
 	}
+	https, err := management.LoadHTTPSConfig(os.Getenv("RUNNER_MANAGEMENT_CONFIG"))
+	if err != nil {
+		return fmt.Errorf("load management configuration: %w", err)
+	}
 	id := layout.CurrentIdentity()
 	logFile, openedLog, logWarnings := openRunLog(id, resolveLogFile(cfg, id))
 	for _, w := range logWarnings {
@@ -471,7 +476,7 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 	// Start health check server
 	var healthServer *health.HealthServer
 	apiSocket := os.Getenv("RUNNER_API_SOCKET")
-	if cfg.HealthPort > 0 || apiSocket != "" {
+	if cfg.HealthPort > 0 || apiSocket != "" || https.Enabled {
 		healthServer = health.NewHealthServer(cfg.HealthPort, version, logger)
 		if nativeCache != nil {
 			healthServer.SetCacheProvider(func() health.CacheStatus {
@@ -554,11 +559,19 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 	}
 
 	if apiSocket != "" {
-		closeAPI, err := startManagementAPI(apiSocket, cfg, runtimes, capacityLimit, healthServer, logger)
+		public := publicManagementConfig(cfg, runtimes, capacityLimit)
+		closeAPI, err := startManagementAPI(apiSocket, public, healthServer, logger)
 		if err != nil {
 			return fmt.Errorf("start management API: %w", err)
 		}
 		defer closeAPI()
+	}
+	if https.Enabled {
+		closeHTTPS, err := management.StartHTTPS(https, logger)
+		if err != nil {
+			return fmt.Errorf("start management HTTPS: %w", err)
+		}
+		defer closeHTTPS()
 	}
 
 	logger.Info("Starting scale sets",
