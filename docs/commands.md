@@ -1,7 +1,5 @@
 # Commands
 
-[English](commands.md) | [繁體中文](commands.zh-TW.md)
-
 For a one-line summary of every command, see the [command table](../README.md#commands).
 
 ## Local management API (modified fork)

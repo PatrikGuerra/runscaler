@@ -1,88 +1,75 @@
-# Runscaler: guia do fork em português
+# Runscaler fork guide
 
-Este [fork](https://github.com/PatrikGuerra/runscaler) acrescenta ao [RunScaler original](https://github.com/ysya/runscaler) três recursos para quem roda o Home Assistant (HA) e runners do GitHub Actions na mesma máquina. O HA pode enviar pedidos por arquivos, o gerenciador pode usar um Docker exclusivo e outros clientes podem consultar uma API local de leitura.
+This [fork](https://github.com/PatrikGuerra/runscaler) extends [Runscaler](https://github.com/ysya/runscaler) with three independent options. The manager can run on its own with the usual TOML configuration. Choose the features you need when you start it.
 
-| Quero… | Recurso | O que preciso ativar |
-| --- | --- | --- |
-| Acompanhar a fila, a capacidade e as falhas no HA | O plugin lê `/healthz`, que já existe no original. | Porta de saúde acessível pelo HA e [integração do HA](https://github.com/PatrikGuerra/ha-runscaler). |
-| Ajustar limites ou reiniciar pelo painel | O fork recebe e valida pedidos por arquivo. | `RUNNER_EXCHANGE_DIR` e pasta de troca compartilhada. |
-| Proteger os contêineres do HA e de outros serviços | O Compose do fork direciona o gerenciador ao Docker dedicado aos runners. | Segundo serviço Docker, usuário exclusivo, socket e rede próprios. |
-| Consultar a configuração em execução com outro cliente | A API v1 expõe a configuração pública, a revisão e o estado dos grupos. | Binário com a API e `RUNNER_API_SOCKET` em uma pasta privada. |
-
-## Como o Home Assistant controla o RunScaler
-
-A integração do HA fica em [ha-runscaler](https://github.com/PatrikGuerra/ha-runscaler). Ela usa uma consulta periódica a `/healthz` e uma pasta compartilhada. Os sensores, os comandos, a edição e os logs continuam funcionando com a API de gestão desligada. Os dois canais podem operar ao mesmo tempo, sem migração de arquivos.
-
-Exemplo: ao ajustar a memória no painel, o HA guarda um rascunho. Quando você aplica a mudança, o painel grava `inbox/request.json`. O RunScaler verifica os campos permitidos, valida o TOML provisório e guarda o anterior em `config.toml.bak`. Se aceitar o pedido, grava o resultado e inicia a drenagem. Durante a drenagem, o gerenciador aguarda os jobs em curso até o prazo configurado. Quando o processo termina, o Compose reinicia o serviço.
-
-| Caminho dentro da pasta de troca | Uso |
+| Goal | How to enable it |
 | --- | --- |
-| `inbox/request.json` | Um pedido por vez. O painel pode pedir aplicação de configuração, reinício ou parada imediata. |
-| `outbox/current-config.json` | Configuração editável e informações de leitura do painel. |
-| `outbox/result.json` | Resultado do último pedido, identificado pelo mesmo ID da solicitação. |
-| `logs/runner.log` | Log compartilhado com o painel pelo volume de logs do Compose. |
+| Monitor health and readiness | Configure the existing health listener and query `/healthz` or `/readyz`. |
+| Submit changes from a script or another process | Set `RUNNER_EXCHANGE_DIR` to a private directory shared with the client. |
+| Read status and effective settings across scale sets | Set `RUNNER_API_SOCKET` to an absolute path in a private directory. |
+| Keep jobs separate from other containers on the host | Use the [isolated deployment](deploy/isolated-runners/README.md) with a dedicated rootless Docker engine. |
 
-**Como confirmar uma alteração.** O resultado positivo confirma que o gerenciador aplicou o pedido. Ele publica esse resultado antes de reiniciar. Aguarde `/readyz` responder com sucesso e confira a configuração carregada. A parada imediata pode interromper jobs. Com `restart: unless-stopped`, o Compose pode iniciar o serviço novamente.
+## File exchange
 
-O painel edita configurações de grupo único. Entre os campos permitidos estão os limites de runners, CPU, memória, imagem, nível de log e tempo de drenagem. O socket, a rede e os volumes ficam fora da [lista de campos editáveis](internal/inbox/fields.go). Quando `min-runners = "auto"`, o painel mostra zero e preserva o modo automático ao salvar outros ajustes.
+A client submits one request at a time. Write the complete JSON to a temporary file in `inbox/` and rename it to `request.json`. Match the result to the request ID before submitting another request. See the [contract fixtures](internal/inbox/testdata/contract/) for examples.
 
-**Permissões da pasta.** Quem grava na caixa de entrada pode solicitar ações administrativas. O gerenciador também aceita pedidos de troca da chave do GitHub App pelo protocolo de arquivos. Restrinja a escrita aos clientes autorizados. Mantenha essa pasta e as credenciais fora dos jobs.
-
-[Instalação com o Home Assistant e restauração do TOML](deploy/homeassistant/README.md) · [Exemplos de pedidos JSON usados nos testes](internal/inbox/testdata/contract/)
-
-## O que o segundo Docker isola
-
-O original já aceita selecionar um socket Docker. O fork fornece o [Compose](deploy/homeassistant/compose.yaml), o [roteiro de isolamento](deploy/homeassistant/isolamento.md) e o [script de verificação](deploy/homeassistant/verificar-isolamento.sh).
-
-- **Docker principal:** executa o Home Assistant, o gerenciador RunScaler e os outros serviços do host.
-- **Docker exclusivo:** executa os runners temporários e seus auxiliares em modo rootless, com usuário dedicado. O gerenciador recebe apenas a pasta do socket dessa instância.
-- **Jobs:** com `daemon-mode = "none"`, executam sem socket Docker. O gerenciamento continua funcionando pelo socket exclusivo montado em `/runner-engine/docker.sock`.
-
-O gerenciador controla toda a instância dedicada. Reserve-a para os runners. O modo rootless reduz privilégios, mas os dois ambientes ainda compartilham kernel, memória e disco. Defina limites de recursos e teste o bloqueio da rede local a partir de um job.
-
-## Quando usar a API local
-
-Use a API para descobrir o que o binário suporta ou consultar a configuração efetiva sem ler o TOML. A v1 aceita `GET` e `HEAD` por socket Unix. A variável `RUNNER_API_SOCKET` define o caminho absoluto. Sem essa variável, a API fica desligada. A pasta deve pertencer ao usuário do gerenciador com modo `0700`. O socket usa `0600`.
-
-| Consulta | Resposta |
+| Path relative to `RUNNER_EXCHANGE_DIR` | Purpose |
 | --- | --- |
-| `GET /api/v1/capabilities` | Versão do contrato, recursos disponíveis e indicação de somente leitura. |
-| `GET /api/v1/status` | Estado de todos os grupos, capacidade, métricas e, quando disponíveis, disco e cache. |
-| `GET /api/v1/config` | Configuração pública em uso, limites efetivos e revisão. Credenciais e caminhos privados ficam de fora. |
+| `inbox/request.json` | A `config`, `key` or `action` request. Actions include `restart` and `stop-now`. |
+| `inbox/app.pem` | Replacement GitHub App private key for a `key` request. |
+| `outbox/current-config.json` | Editable values and read-only information published at startup. |
+| `outbox/result.json` | The most recent result, including the original request ID. |
+| `logs/runner.log` | Manager log shared by the example Compose deployment. |
 
-Para consultar a configuração somente quando ela mudar, compare `config_revision` do estado com `revision` da última configuração lida. A revisão cobre apenas os campos públicos carregados pelo processo. O HA continua enviando comandos por arquivos.
+For a single scale set, the manager accepts [eleven editable fields](internal/inbox/fields.go), including runner limits, CPU, memory, image, log level and drain timeout. The socket, network and volumes stay under host control. Edit configurations with `[[scaleset]]` entries directly in TOML. The file projection displays `min-runners = "auto"` as zero and preserves automatic mode when other fields change. Set it to one for a warm runner. Edit TOML to restore automatic mode or explicitly set zero.
 
-[Ativação, exemplos de consulta e contrato da API](docs/management-api.md)
+The manager validates a proposed configuration and saves the previous file as `config.toml.bak` before applying it. It publishes the result before draining jobs. Wait for `/readyz` and check the loaded configuration after restart. A drain waits for active jobs until the configured deadline. `stop-now` can interrupt jobs, and Compose may start the manager again under `restart: unless-stopped`.
 
-## Qual versão contém cada recurso?
+Only trusted clients should have write access to the inbox. They can rotate the GitHub App key and request administrative actions. Keep the exchange directory and credentials outside job mounts.
 
-O [Compose de referência](deploy/homeassistant/compose.yaml) usa a [imagem `v0.23.0-ha.4`](https://github.com/PatrikGuerra/runscaler/actions/runs/52149683652) para Linux ARM64 e AMD64. A imagem inclui a API de leitura, que fica desligada por padrão. O [guia de instalação](deploy/homeassistant/README.md) mostra como ativar o socket privado mantendo a integração do HA por arquivos.
+## Local read-only API
 
-A imagem `v0.23.0-ha.3` também aceita pedidos por arquivos e antecede a API. Nas duas versões, o isolamento dos runners depende do serviço Docker dedicado e da montagem do socket no host.
+The [management API](docs/management-api.md) accepts `GET` and `HEAD` over a Unix socket. The manager owns the parent directory (mode `0700`) and the socket (mode `0600`). The API and file exchange work independently and can run together.
 
-O [workflow de imagens do fork](.github/workflows/images.yml) publica para Linux ARM64 e AMD64 ao receber uma tag `v*-ha.*`. O Compose mantém essa versão até você trocar a tag e recriar o contêiner.
-
-## Os nove commits que formaram o fork
-
-A comparação abaixo usa a [base original `cab1c99`](https://github.com/ysya/runscaler/commit/cab1c99) e a [consolidação `6f2e123`](https://github.com/PatrikGuerra/runscaler/commit/6f2e123). Nesse ponto, o fork continha todos os commits da base e mais nove. Sete trouxeram mudanças diretas e dois integraram históricos. O comparativo inclui 25 arquivos, com 1.943 linhas adicionadas e 9 removidas. O guia e as alterações posteriores ficam fora dessa contagem.
-
-| Commit | O que mudou |
+| Resource | Response |
 | --- | --- |
-| [`724881f`](https://github.com/PatrikGuerra/runscaler/commit/724881f) | Criou a caixa de entrada, a validação e o processamento de configurações, chaves e comandos. |
-| [`5b7ea8b`](https://github.com/PatrikGuerra/runscaler/commit/5b7ea8b) | Acrescentou o Compose do HA, os exemplos JSON e a imagem mínima em `scratch` para ARM64 e AMD64. |
-| [`b0e57a2`](https://github.com/PatrikGuerra/runscaler/commit/b0e57a2) | Corrigiu a validação do arquivo temporário. O nome `config.new.toml` mantém a extensão TOML. |
-| [`f7cd72f`](https://github.com/PatrikGuerra/runscaler/commit/f7cd72f) | Fixou a imagem do Compose em `v0.23.0-ha.3` para tornar a instalação reproduzível. |
-| [`c2f57d4`](https://github.com/PatrikGuerra/runscaler/commit/c2f57d4) | Ajustou o caminho do log para `/var/log/runner` e a montagem compartilhada com o HA. |
-| [`6c98dbf`](https://github.com/PatrikGuerra/runscaler/commit/6c98dbf) | Integrou 26 commits do original. Compatibilizou a compilação e preservou o mínimo automático ao salvar pelo painel. |
-| [`d46af2c`](https://github.com/PatrikGuerra/runscaler/commit/d46af2c) | Adicionou a API v1 opcional de leitura e testes do contrato e do socket. |
-| [`31a1b1d`](https://github.com/PatrikGuerra/runscaler/commit/31a1b1d) | Trocou a montagem do Docker principal pela pasta do socket exclusivo e acrescentou o guia e a verificação de isolamento. |
-| [`6f2e123`](https://github.com/PatrikGuerra/runscaler/commit/6f2e123) | Reuniu a API, a integração do HA e a implantação isolada na `main`. |
+| `/api/v1/capabilities` | Contract version, supported features and read-only status. |
+| `/api/v1/status` | Scale set state, capacity, metrics and available disk and cache data. |
+| `/api/v1/config` | Public settings, effective limits and revision. Credentials and private paths are excluded. |
 
-Para conferir esse recorte em um clone do fork:
+Compare `config_revision` from status with the last config response's `revision` to decide when to refresh. The revision covers public settings loaded by the running process.
 
-```bash
+## Runner isolation
+
+The primary engine runs the manager. The [Compose service](deploy/isolated-runners/compose.yaml) mounts only the dedicated engine directory for Docker access. The manager controls the entire dedicated engine. Reserve it for this manager and its ephemeral runners. With `daemon-mode = "none"` and `dind = false`, jobs run without a Docker socket.
+
+Both engines share the kernel, physical memory and disk. Set resource limits and test network restrictions from a job. Follow the [isolation guide](deploy/isolated-runners/isolation.md) and run the [host checks](deploy/isolated-runners/verify-isolation.sh).
+
+## Image and release tags
+
+Compose pins the [verified Linux AMD64 and ARM64 image](https://github.com/PatrikGuerra/runscaler/actions/runs/52149683652) by digest. It includes both the file exchange and the local API. The preceding image supported only the file exchange. Both deployments require a dedicated daemon for isolation. The [image workflow](.github/workflows/images.yml) publishes tags matching `v*-fork.*`. Update the digest and recreate the manager to upgrade.
+
+## The first nine commits
+
+The [upstream base](https://github.com/ysya/runscaler/commit/cab1c99) and [consolidation commit](https://github.com/PatrikGuerra/runscaler/commit/6f2e123) differ by nine commits, including two merges. The initial changes touched 25 files, adding 1,943 lines and removing 9. Later changes fall outside this comparison.
+
+| Commit | Change |
+| --- | --- |
+| [`724881f`](https://github.com/PatrikGuerra/runscaler/commit/724881f) | Added the inbox and validation for configuration, key rotation and lifecycle requests. |
+| [`5b7ea8b`](https://github.com/PatrikGuerra/runscaler/commit/5b7ea8b) | Added Compose, JSON examples and a minimal multi-platform image built from scratch. |
+| [`b0e57a2`](https://github.com/PatrikGuerra/runscaler/commit/b0e57a2) | Kept the TOML extension on `config.new.toml` so validation recognizes the temporary file. |
+| [`f7cd72f`](https://github.com/PatrikGuerra/runscaler/commit/f7cd72f) | Pinned the manager image in Compose for reproducible deployments. |
+| [`c2f57d4`](https://github.com/PatrikGuerra/runscaler/commit/c2f57d4) | Moved the shared log to `/var/log/runner` inside the container. |
+| [`6c98dbf`](https://github.com/PatrikGuerra/runscaler/commit/6c98dbf) | Merged 26 upstream commits, fixed build compatibility and preserved automatic minimum capacity on edits. |
+| [`d46af2c`](https://github.com/PatrikGuerra/runscaler/commit/d46af2c) | Added the optional v1 API and tests for the contract and Unix socket. |
+| [`31a1b1d`](https://github.com/PatrikGuerra/runscaler/commit/31a1b1d) | Mounted the dedicated Docker socket directory and added isolation instructions and checks. |
+| [`6f2e123`](https://github.com/PatrikGuerra/runscaler/commit/6f2e123) | Combined the API, file exchange and isolated deployment on `main`. |
+
+To reproduce the comparison, run these commands from the fork.
+
+```sh
 git log --reverse --date-order --oneline cab1c99..6f2e123
 git diff --stat cab1c99 6f2e123
 ```
 
-Para as funções gerais de escalonamento, consulte o [README principal](README.md). Este fork segue a [licença do projeto](LICENSE).
+See the [main README](README.md) for general scaling behavior and the [license](LICENSE) for distribution terms.

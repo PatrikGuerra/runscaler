@@ -1,10 +1,10 @@
 name: Images
 
-# Publishes the fork's runscaler image for the Home Assistant setup.
-# Only tags like v0.23.0-ha.1 publish; the upstream Release workflow is disabled in this fork.
+# Publishes the fork's runscaler image for standalone deployments.
+# Only tags like v0.23.0-fork.1 publish; the upstream Release workflow is disabled in this fork.
 on:
   push:
-    tags: ["v*-ha.*"]
+    tags: ["v*-fork.*"]
   workflow_dispatch:
 
 permissions:

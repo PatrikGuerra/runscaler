@@ -5,9 +5,8 @@ import (
 	"testing"
 )
 
-// The files in testdata/contract are also copied into the Home Assistant
-// integration (PatrikGuerra/ha-runscaler), whose tests check that it writes the
-// same shape. If one of these stops decoding, the integration breaks too.
+// External clients use these fixtures to check the requests they write.
+// Keep the wire format compatible when changing the inbox decoder.
 func TestContractFixturesDecode(t *testing.T) {
 	cases := map[string]struct{ kind, action string }{
 		"request-config.json":   {KindConfig, ""},

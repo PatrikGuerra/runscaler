@@ -1,7 +1,5 @@
 # Caching
 
-[English](caching.md) | [繁體中文](caching.zh-TW.md)
-
 Ephemeral runners start cold — nothing survives between jobs unless you opt in. Three layers work together: a host-wide **disk guard** that reclaims space under real pressure, each store's own **retention settings** for routine cleanup, and `runner cache` for **visibility** into what is using space right now.
 
 ## What Can Be Reclaimed

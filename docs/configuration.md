@@ -1,7 +1,5 @@
 # Configuration
 
-[English](configuration.md) | [繁體中文](configuration.zh-TW.md)
-
 Configuration can be provided via a TOML config file (`--config`) or CLI flags. When both are provided, CLI flags take priority over config file values.
 
 Unknown config keys (typos, options from another version) are not silently

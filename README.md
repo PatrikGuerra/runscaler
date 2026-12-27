@@ -1,15 +1,15 @@
 # Runscaler
 
-> **Modified fork.** This is [PatrikGuerra/runscaler](https://github.com/PatrikGuerra/runscaler), a modified copy of [ysya/runscaler](https://github.com/ysya/runscaler). It adds `internal/inbox`, which applies change requests from a shared directory, and a Home Assistant setup in [`deploy/homeassistant`](deploy/homeassistant). It is distributed under the same [Sustainable Use License](LICENSE), free of charge and for non-commercial use.
+> **Modified fork.** This is [PatrikGuerra/runscaler](https://github.com/PatrikGuerra/runscaler), a modified copy of [ysya/runscaler](https://github.com/ysya/runscaler). It adds a file exchange, a read-only local API and a deployment with a dedicated runner engine. It is distributed under the same [Sustainable Use License](LICENSE), free of charge and for non-commercial use.
 >
-> [Guia do fork em português](FORK.md) · [Home Assistant](deploy/homeassistant/README.md) · [Local API](docs/management-api.md)
+> [Fork guide](FORK.md) · [Isolated runners](deploy/isolated-runners/README.md) · [Local API](docs/management-api.md)
 
 [![Release](https://img.shields.io/github/v/release/ysya/runscaler)](https://github.com/ysya/runscaler/releases)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/ysya/runscaler)](https://go.dev)
 [![License](https://img.shields.io/badge/license-SUL%201.0-blue)](LICENSE)
 [![Go Report Card](https://goreportcard.com/badge/github.com/ysya/runscaler)](https://goreportcard.com/report/github.com/ysya/runscaler)
 
-[Website](https://runscaler.ysya.dev/) · [Config builder](https://runscaler.ysya.dev/configure/) | [English](README.md) | [繁體中文](README.zh-TW.md)
+[Website](https://runscaler.ysya.dev/) · [Config builder](https://runscaler.ysya.dev/configure/)
 
 Runscaler auto-scales GitHub Actions self-hosted runners as Docker containers or macOS and Linux VMs. Powered by [actions/scaleset](https://github.com/actions/scaleset). The command-line executable is named `runner`.
 

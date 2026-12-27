@@ -1,8 +1,8 @@
-# runscaler for the Home Assistant setup (see README.md in this folder).
+# Runscaler with a dedicated rootless runner engine (see README.md in this folder).
 # Copy to /opt/runscaler/compose.yaml on the host.
 services:
   runscaler:
-    image: ghcr.io/patrikguerra/runscaler:v0.23.0-ha.4
+    image: ghcr.io/patrikguerra/runscaler@sha256:6102fef91012103b59eca6c1a85a36a6d52e35c5f55acfb9dea591815ae1c2f8
     container_name: runscaler
     restart: unless-stopped
     stop_grace_period: 31m          # drain-timeout (max 30m) + 1 min; otherwise jobs are cut after 10 s
@@ -19,7 +19,7 @@ services:
     cap_drop: [ALL]
     mem_limit: 128m
     ports:
-      - "127.0.0.1:8089:8089"       # /healthz for Home Assistant (host network); never on the LAN
+      - "127.0.0.1:8089:8089"       # /healthz and /readyz are available only on host loopback
     volumes:
       # Mount the dedicated directory so the manager sees a replaced socket.
       - type: bind

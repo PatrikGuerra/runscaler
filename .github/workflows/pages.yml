@@ -37,7 +37,7 @@ jobs:
       - run: python3 scripts/check-site.py
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (!github.event.repository.fork || github.event_name == 'workflow_dispatch')
     needs: check
     runs-on: ubuntu-latest
     environment:

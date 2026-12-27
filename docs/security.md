@@ -1,7 +1,5 @@
 # Security & Isolation
 
-[English](security.md) | [繁體中文](security.zh-TW.md)
-
 **`dind = true` is Docker-socket sharing, not sandboxed Docker-in-Docker.** Runner containers mount the host's Docker socket, so any job can control the host daemon — start privileged containers, mount the host filesystem, inspect other jobs' containers. That is root-equivalent access to the host. Only run code you trust: **never expose these runners to pull requests from public forks**. Set `dind = false` for scale sets that don't need to build images. Daemon-wide buildx/prune sweepers are off by default and should only be enabled on a Docker daemon dedicated to runners.
 
 **DinD separates Docker state per job.** With `daemon-mode = "dind"`, only the

@@ -1,7 +1,5 @@
 # Development
 
-[English](development.md) | [繁體中文](development.zh-TW.md)
-
 ## Building
 
 ```bash

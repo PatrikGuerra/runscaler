@@ -1,7 +1,5 @@
 # Deployment
 
-[English](deployment.md) | [繁體中文](deployment.zh-TW.md)
-
 ## Tart prerequisites (macOS)
 
 Install Tart on an Apple Silicon Mac. Homebrew may require explicit trust for
