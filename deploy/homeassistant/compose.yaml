@@ -6,7 +6,8 @@ services:
     container_name: runscaler
     restart: unless-stopped
     stop_grace_period: 31m          # drain-timeout (max 30m) + 1 min; otherwise jobs are cut after 10 s
-    user: "0:0"                     # owns docker.sock and the exchange files; no capabilities
+    user: "0:0"                     # owns the private data and exchange files
+    group_add: ["${RUNNER_ENGINE_GID:?Set the group ID of the dedicated rootless socket}"]
     read_only: true
     tmpfs: [/tmp]                   # run lock at /tmp/runner.lock
     working_dir: /var/lib/runner
@@ -20,7 +21,13 @@ services:
     ports:
       - "127.0.0.1:8089:8089"       # /healthz for Home Assistant (host network); never on the LAN
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      # Mount the dedicated directory so the manager sees a replaced socket.
+      - type: bind
+        source: /opt/runscaler/runner-engine
+        target: /runner-engine
+        read_only: true
+        bind:
+          create_host_path: false
       - ./data:/data
       - ./data/state:/var/lib/runner
       - ./exchange:/exchange

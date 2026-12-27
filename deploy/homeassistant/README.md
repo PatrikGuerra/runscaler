@@ -19,6 +19,8 @@ Com `min-runners = "auto"`, o painel mostra 0 e preserva o modo automático ao s
 
 ## Instalar no host
 
+Prepare primeiro o [Docker exclusivo para os runners](isolamento.md). O Compose exige o GID do socket em `/opt/runscaler/.env`. A integração usa a porta de saúde e os arquivos mesmo com a API opcional desligada.
+
 1. Crie a pasta de troca. Os dois lados rodam como uid 0, então `root` é o dono:
 
    ```bash
@@ -27,20 +29,29 @@ Com `min-runners = "auto"`, o painel mostra 0 e preserva o modo automático ao s
      /opt/runscaler/exchange/outbox /opt/runscaler/exchange/logs
    ```
 
-2. Em `/opt/runscaler/data/config.toml`, acrescente:
+2. Em `/opt/runscaler/data/config.toml`, ajuste os campos existentes. Declare as chaves globais antes das tabelas TOML e preserve os campos de cada grupo.
 
    ```toml
    log-file = "/var/log/runner/runner.log"   # root only logs under /var/log; compose maps it to exchange/logs
    health-address = "0.0.0.0"   # inside the container; compose publishes it only on 127.0.0.1
    health-port = 8089
+
+   # Ajuste a tabela [docker] existente para cada grupo.
+   [docker]
+   socket = "/runner-engine/docker.sock"
+   daemon-mode = "none"
+   dind = false
+   network = "runners"
+   shared-volume = ""
    ```
 
 3. Copie o `compose.yaml` desta pasta para `/opt/runscaler/compose.yaml` e suba:
 
    ```bash
    cd /opt/runscaler
+   sudo docker compose config --quiet
    sudo docker compose pull
-   sudo docker compose up -d
+   sudo docker compose up -d --no-deps runscaler
    curl -s http://127.0.0.1:8089/healthz
    ```
 
@@ -50,6 +61,10 @@ Com `min-runners = "auto"`, o painel mostra 0 e preserva o modo automático ao s
        volumes:
          - /opt/runscaler/exchange:/runscaler-exchange
    ```
+
+## Conferir o isolamento
+
+Com o gerenciador ativo, execute `sudo ./verificar-isolamento.sh` no host a partir desta pasta. A verificação compara os dois serviços e os caminhos de montagem. Os testes de rede e de carga aparecem em [isolamento.md](isolamento.md).
 
 ## Se uma config nova não subir
 
