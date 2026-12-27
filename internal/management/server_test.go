@@ -24,12 +24,12 @@ func TestHTTPSLifecycle(t *testing.T) {
 	cfg.Port = reserved.Addr().(*net.TCPAddr).Port
 	disabled := cfg
 	disabled.Enabled = false
-	stop, err := StartHTTPS(disabled, slog.Default())
+	stop, err := StartHTTPS(disabled, ReadAPI{}, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
 	stop()
-	if closeBusy, err := StartHTTPS(cfg, slog.Default()); err == nil {
+	if closeBusy, err := StartHTTPS(cfg, ReadAPI{}, slog.Default()); err == nil {
 		closeBusy()
 		t.Fatal("accepted occupied port")
 	}
@@ -39,11 +39,11 @@ func TestHTTPSLifecycle(t *testing.T) {
 	}
 	bad := cfg
 	bad.Key = cfg.Certificate
-	if closeBad, err := StartHTTPS(bad, slog.Default()); err == nil {
+	if closeBad, err := StartHTTPS(bad, ReadAPI{}, slog.Default()); err == nil {
 		closeBad()
 		t.Fatal("accepted invalid key")
 	}
-	stop, err = StartHTTPS(cfg, slog.Default())
+	stop, err = StartHTTPS(cfg, ReadAPI{}, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

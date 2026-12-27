@@ -72,3 +72,26 @@ Read the public projection of the running configuration. The response contains `
 | `scale_sets[].docker` | Docker memory in MB, CPU cores and process limit. Zero means unlimited. Omitted for Tart. |
 
 The projection excludes credentials, registration URLs, host paths, network settings, volumes and arbitrary environment values. Edit the manager configuration through the installation's existing workflow. You can enable the API and the [file exchange](../FORK.md) independently.
+
+## HTTPS v2 read contract
+
+Set `RUNNER_MANAGEMENT_CONFIG` to a TOML file with `enabled=true`, a literal IP
+`address`, a `port`, and absolute paths for `certificate`, `key` and `database`.
+Use a dedicated directory with mode 0700 for the database. Clients must trust
+the server certificate and send one bearer token in the Authorization header.
+
+| GET route | Grant | JSON response |
+| --- | --- | --- |
+| /api/v2/capabilities | Active client | manager_id, api_version, actions, groups, fields |
+| /api/v2/status | status:read | scale_sets, totals, optional config_revision |
+| /api/v2/config | config:read | config and revision |
+
+Group names select individual scale sets. The explicit wildcard `*` covers
+all groups and permits global fields when granted. Config includes group
+names and granted fields only. Its revision hashes this filtered document.
+Status includes ready and reconnecting groups with their visible counts.
+A missing sample has only a name and a missing state. Totals sum sampled
+groups. Only config readers receive a config revision.
+
+Missing or invalid credentials return 401, denied reads return 403 and
+unsupported methods on known routes return 405. Storage failures return 503.

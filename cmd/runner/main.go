@@ -558,8 +558,11 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 		})
 	}
 
+	var public management.Config
+	if apiSocket != "" || https.Enabled {
+		public = publicManagementConfig(cfg, runtimes, capacityLimit)
+	}
 	if apiSocket != "" {
-		public := publicManagementConfig(cfg, runtimes, capacityLimit)
 		closeAPI, err := startManagementAPI(apiSocket, public, healthServer, logger)
 		if err != nil {
 			return fmt.Errorf("start management API: %w", err)
@@ -567,7 +570,8 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 		defer closeAPI()
 	}
 	if https.Enabled {
-		closeHTTPS, err := management.StartHTTPS(https, logger)
+		reads := management.ReadAPI{Config: public, Snapshot: healthServer.Snapshot}
+		closeHTTPS, err := management.StartHTTPS(https, reads, logger)
 		if err != nil {
 			return fmt.Errorf("start management HTTPS: %w", err)
 		}

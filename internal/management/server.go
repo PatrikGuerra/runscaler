@@ -26,7 +26,7 @@ func Start(path string, handler http.Handler, logger *slog.Logger) (func(), erro
 	return serve(listener, handler, logger, false), nil
 }
 
-func StartHTTPS(cfg HTTPSConfig, logger *slog.Logger) (func(), error) {
+func StartHTTPS(cfg HTTPSConfig, api ReadAPI, logger *slog.Logger) (func(), error) {
 	if !cfg.Enabled {
 		return func() {}, nil
 	}
@@ -47,11 +47,7 @@ func StartHTTPS(cfg HTTPSConfig, logger *slog.Logger) (func(), error) {
 		return nil, err
 	}
 	settings := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}}
-	deny := func(w http.ResponseWriter, r *http.Request, client Client) int {
-		w.WriteHeader(http.StatusForbidden)
-		return http.StatusForbidden
-	}
-	handler := limitRequests(cfg, store.protect(cfg, logger, deny))
+	handler := limitRequests(cfg, store.protect(cfg, logger, api.handler(store.managerID)))
 	stop := serve(tls.NewListener(listener, settings), handler, logger, true)
 	return func() {
 		stop()
