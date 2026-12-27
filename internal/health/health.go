@@ -226,7 +226,8 @@ func (h *HealthServer) SetCacheProvider(fn func() CacheStatus) {
 	h.mu.Unlock()
 }
 
-func (h *HealthServer) handleHealthz(w http.ResponseWriter, r *http.Request) {
+// Snapshot returns a fresh health report shared by local monitoring endpoints.
+func (h *HealthServer) Snapshot() HealthResponse {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
@@ -300,6 +301,11 @@ func (h *HealthServer) handleHealthz(w http.ResponseWriter, r *http.Request) {
 		resp.ScaleSets = append(resp.ScaleSets, ss)
 	}
 
+	return resp
+}
+
+func (h *HealthServer) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	resp := h.Snapshot()
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(resp); err != nil {
 		h.logger.Error("Failed to encode health response", slog.Any("error", err))

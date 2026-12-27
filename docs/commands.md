@@ -4,6 +4,10 @@
 
 For a one-line summary of every command, see the [command table](../README.md#commands).
 
+## Local management API (modified fork)
+
+See the [read-only management API](management-api.md) for the optional Unix socket, effective settings and scale set status.
+
 ## Status dashboard
 
 `runner status` turns the local `/healthz` snapshot into an operator-friendly

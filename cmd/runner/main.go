@@ -470,7 +470,8 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 
 	// Start health check server
 	var healthServer *health.HealthServer
-	if cfg.HealthPort > 0 {
+	apiSocket := os.Getenv("RUNNER_API_SOCKET")
+	if cfg.HealthPort > 0 || apiSocket != "" {
 		healthServer = health.NewHealthServer(cfg.HealthPort, version, logger)
 		if nativeCache != nil {
 			healthServer.SetCacheProvider(func() health.CacheStatus {
@@ -478,6 +479,8 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 				return health.CacheStatus{Enabled: true, Ready: status.Ready, Degraded: status.Degraded, Entries: status.Entries, Bytes: status.Bytes, RetentionTargetBytes: cfg.ActionsCache.MaxSizeBytes}
 			})
 		}
+	}
+	if cfg.HealthPort > 0 {
 		ln, err := net.Listen("tcp", net.JoinHostPort(cfg.HealthAddress, fmt.Sprintf("%d", cfg.HealthPort)))
 		if err != nil {
 			return fmt.Errorf("failed to start health server on port %d: %w", cfg.HealthPort, err)
@@ -548,6 +551,14 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 		healthServer.SetCapacityProvider(func() health.CapacityStatus {
 			return health.CapacityStatus{Limit: capacityBroker.Limit(), InUse: capacityBroker.InUse()}
 		})
+	}
+
+	if apiSocket != "" {
+		closeAPI, err := startManagementAPI(apiSocket, cfg, runtimes, capacityLimit, healthServer, logger)
+		if err != nil {
+			return fmt.Errorf("start management API: %w", err)
+		}
+		defer closeAPI()
 	}
 
 	logger.Info("Starting scale sets",
