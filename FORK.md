@@ -1,11 +1,12 @@
 # Runscaler fork guide
 
-This [fork](https://github.com/PatrikGuerra/runscaler) extends [Runscaler](https://github.com/ysya/runscaler) with three independent options. The manager can run on its own with the usual TOML configuration. Choose the features you need when you start it.
+This [fork](https://github.com/PatrikGuerra/runscaler) extends [Runscaler](https://github.com/ysya/runscaler) with optional management features. The manager can run on its own with the usual TOML configuration. Choose the features you need when you start it.
 
 | Goal | How to enable it |
 | --- | --- |
 | Monitor health and readiness | Configure the existing health listener and query `/healthz` or `/readyz`. |
 | Submit changes from a script or another process | Set `RUNNER_EXCHANGE_DIR` to a private directory shared with the client. |
+| Connect a remote client with a dedicated credential | Set [RUNNER_MANAGEMENT_CONFIG](docs/management-api.md#https-v2-read-contract) and configure the HTTPS listener. |
 | Read status and effective settings across scale sets | Set `RUNNER_API_SOCKET` to an absolute path in a private directory. |
 | Keep jobs separate from other containers on the host | Use the [isolated deployment](deploy/isolated-runners/README.md) with a dedicated rootless Docker engine. |
 
