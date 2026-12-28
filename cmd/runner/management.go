@@ -8,7 +8,7 @@ import (
 	"github.com/ysya/runscaler/internal/management"
 )
 
-func startManagementAPI(path string, cfg config.Config, runtimes []*scaleSetRuntime, limit int, server *health.HealthServer, logger *slog.Logger) (func(), error) {
+func publicManagementConfig(cfg config.Config, runtimes []*scaleSetRuntime, limit int) management.Config {
 	public := management.Config{
 		Concurrent:   limit,
 		DrainTimeout: cfg.EffectiveDrainTimeout().String(),
@@ -40,6 +40,10 @@ func startManagementAPI(path string, cfg config.Config, runtimes []*scaleSetRunt
 		}
 		public.ScaleSets = append(public.ScaleSets, group)
 	}
+	return public
+}
+
+func startManagementAPI(path string, public management.Config, server *health.HealthServer, logger *slog.Logger) (func(), error) {
 	handler, err := management.NewHandler(public, server.Snapshot)
 	if err != nil {
 		return nil, err

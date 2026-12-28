@@ -33,9 +33,11 @@ import (
 	"github.com/ysya/runscaler/internal/health"
 	"github.com/ysya/runscaler/internal/layout"
 	runnerlock "github.com/ysya/runscaler/internal/lock"
+	"github.com/ysya/runscaler/internal/management"
 	"github.com/ysya/runscaler/internal/metrics"
 	"github.com/ysya/runscaler/internal/provider"
 	"github.com/ysya/runscaler/internal/regsweep"
+	"github.com/ysya/runscaler/internal/settings"
 	"github.com/ysya/runscaler/internal/versioncheck"
 )
 
@@ -132,7 +134,7 @@ func init() {
 	viper.BindPFlag("tart.clone-min-free-gb", flags.Lookup("tart-clone-min-free-gb"))
 
 	// Register subcommands
-	cmd.AddCommand(validateCmd, statusCmd, doctorCmd, versionCmd, serviceCmd, cacheCmd, runCommand)
+	cmd.AddCommand(validateCmd, statusCmd, doctorCmd, versionCmd, serviceCmd, cacheCmd, runCommand, newAPICommand())
 }
 
 func main() {
@@ -195,7 +197,7 @@ var startManager = func(cmd *cobra.Command) error {
 	})
 	startInbox = inboxStarter(runCtx, requestDrain, cancelRun)
 
-	return runManager(runCtx, cfg, drain)
+	return runManager(runCtx, cfg, drain, requestDrain)
 }
 
 // explainLockError adds the operator action to lock failures that have one.
@@ -292,9 +294,13 @@ jobs — scaling runners up and down until interrupted.`,
 	},
 }
 
-func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) error {
+func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}, requestDrain func()) error {
 	if err := cfg.ValidateGlobal(); err != nil {
 		return fmt.Errorf("invalid global configuration: %w", err)
+	}
+	https, err := management.LoadHTTPSConfig(os.Getenv("RUNNER_MANAGEMENT_CONFIG"))
+	if err != nil {
+		return fmt.Errorf("load management configuration: %w", err)
 	}
 	id := layout.CurrentIdentity()
 	logFile, openedLog, logWarnings := openRunLog(id, resolveLogFile(cfg, id))
@@ -471,7 +477,7 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 	// Start health check server
 	var healthServer *health.HealthServer
 	apiSocket := os.Getenv("RUNNER_API_SOCKET")
-	if cfg.HealthPort > 0 || apiSocket != "" {
+	if cfg.HealthPort > 0 || apiSocket != "" || https.Enabled {
 		healthServer = health.NewHealthServer(cfg.HealthPort, version, logger)
 		if nativeCache != nil {
 			healthServer.SetCacheProvider(func() health.CacheStatus {
@@ -553,12 +559,25 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}) e
 		})
 	}
 
+	var public management.Config
+	if apiSocket != "" || https.Enabled {
+		public = publicManagementConfig(cfg, runtimes, capacityLimit)
+	}
 	if apiSocket != "" {
-		closeAPI, err := startManagementAPI(apiSocket, cfg, runtimes, capacityLimit, healthServer, logger)
+		closeAPI, err := startManagementAPI(apiSocket, public, healthServer, logger)
 		if err != nil {
 			return fmt.Errorf("start management API: %w", err)
 		}
 		defer closeAPI()
+	}
+	if https.Enabled {
+		reads := management.ReadAPI{Config: public, Snapshot: healthServer.Snapshot, RequestDrain: requestDrain}
+		reads.Settings = settings.File{Path: viper.ConfigFileUsed()}
+		closeHTTPS, err := management.StartHTTPS(https, reads, logger)
+		if err != nil {
+			return fmt.Errorf("start management HTTPS: %w", err)
+		}
+		defer closeHTTPS()
 	}
 
 	logger.Info("Starting scale sets",

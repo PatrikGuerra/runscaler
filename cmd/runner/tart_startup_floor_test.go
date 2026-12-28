@@ -62,7 +62,7 @@ esac
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	err = runManager(ctx, cfg, nil)
+	err = runManager(ctx, cfg, nil, nil)
 	if !errors.Is(err, provider.ErrBelowCloneFloor) {
 		t.Fatalf("unexpected startup error: %v", err)
 	}

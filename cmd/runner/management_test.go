@@ -33,7 +33,8 @@ func TestManagementSocket(t *testing.T) {
 	ss.MinRunners.Auto = true
 	rt := &scaleSetRuntime{config: ss, maxRunners: 2}
 	h := health.NewHealthServer(0, "test", slog.Default())
-	stop, err := startManagementAPI(socket, cfg, []*scaleSetRuntime{rt}, 2, h, slog.Default())
+	public := publicManagementConfig(cfg, []*scaleSetRuntime{rt}, 2)
+	stop, err := startManagementAPI(socket, public, h, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

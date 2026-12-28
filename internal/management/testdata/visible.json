@@ -1,0 +1,11 @@
+{
+  "config": {"scale_sets":[{"name":"alpha","min_runners":"auto"},{"name":"beta","min_runners":0},{"name":"pending","min_runners":1}]},
+  "status": {
+    "scale_sets":[
+      {"name":"alpha","state":"ready","idle":0,"busy":2,"provisioning":0,"removing":0},
+      {"name":"beta","state":"reconnecting","idle":0,"busy":0,"provisioning":0,"removing":0},
+      {"name":"pending","state":"missing"}
+    ],
+    "totals":{"idle":0,"busy":2,"provisioning":0,"removing":0}
+  }
+}

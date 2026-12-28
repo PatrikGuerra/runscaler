@@ -1,13 +1,17 @@
 package management
 
 import (
+	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -19,7 +23,61 @@ func Start(path string, handler http.Handler, logger *slog.Logger) (func(), erro
 	if err != nil {
 		return nil, err
 	}
+	return serve(listener, handler, logger, false), nil
+}
+
+func StartHTTPS(cfg HTTPSConfig, api ReadAPI, logger *slog.Logger) (func(), error) {
+	if !cfg.Enabled {
+		return func() {}, nil
+	}
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+	pair, err := tls.LoadX509KeyPair(cfg.Certificate, cfg.Key)
+	if err != nil {
+		return nil, errors.New("invalid management TLS certificate or key")
+	}
+	store, err := OpenStore(context.Background(), cfg.Database)
+	if err != nil {
+		return nil, errors.New("cannot open private management database")
+	}
+	closeStore := func() {
+		if err := store.Close(); err != nil {
+			logger.Warn("Management database close failed")
+		}
+	}
+	listener, err := net.Listen("tcp", net.JoinHostPort(cfg.Address, strconv.Itoa(cfg.Port)))
+	if err != nil {
+		closeStore()
+		return nil, err
+	}
+	api.operations, err = store.startOperations(cfg.Supervised, api, logger)
+	if err != nil {
+		if closeErr := listener.Close(); closeErr != nil {
+			logger.Warn("Management listener close failed")
+		}
+		closeStore()
+		return nil, errors.New("cannot reconcile management operations")
+	}
+	settings := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}}
+	handler := limitRequests(cfg, store.protect(cfg, logger, api.handler(store.managerID)))
+	stop := serve(tls.NewListener(listener, settings), handler, logger, true)
+	return func() {
+		stop()
+		closeStore()
+	}, nil
+}
+
+type serverErrors struct{ logger *slog.Logger }
+
+func (s serverErrors) Write(p []byte) (int, error) {
+	s.logger.Warn("Management HTTP connection failed")
+	return len(p), nil
+}
+
+func serve(listener net.Listener, handler http.Handler, logger *slog.Logger, graceful bool) func() {
 	server := &http.Server{
+		ErrorLog:          log.New(serverErrors{logger}, "", 0),
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -31,13 +89,22 @@ func Start(path string, handler http.Handler, logger *slog.Logger) (func(), erro
 	go func() {
 		defer close(done)
 		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Error("Management API stopped", slog.Any("error", err))
+			logger.Error("Management API listener stopped unexpectedly")
 		}
 	}()
 	return func() {
-		_ = server.Close()
+		if graceful {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if err := server.Shutdown(ctx); err != nil {
+				logger.Warn("Management HTTPS shutdown deadline exceeded")
+				_ = server.Close()
+			}
+		} else {
+			_ = server.Close()
+		}
 		<-done
-	}, nil
+	}
 }
 
 func listenPrivate(path string) (net.Listener, error) {

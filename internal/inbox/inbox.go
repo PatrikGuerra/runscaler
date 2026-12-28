@@ -23,19 +23,18 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/pelletier/go-toml/v2"
+	"github.com/ysya/runscaler/internal/settings"
 )
 
 const (
 	maxRequestBytes = 16 << 10
 	maxKeyBytes     = 64 << 10
-	validateTimeout = 2 * time.Minute
 
 	KindConfig = "config"
 	KindKey    = "key"
@@ -102,7 +101,7 @@ func Run(ctx context.Context, o Options) {
 		o.PollInterval = 2 * time.Second
 	}
 	if o.Validate == nil {
-		o.Validate = validateWithSelf
+		o.Validate = settings.ValidateWithSelf
 	}
 	for _, sub := range []string{"inbox", "outbox"} {
 		if err := os.MkdirAll(filepath.Join(o.Dir, sub), 0o770); err != nil {
@@ -210,35 +209,8 @@ func applyConfig(ctx context.Context, o Options, c EditableConfig) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
-	tree, err := loadTree(o.ConfigPath)
-	if err != nil {
-		return err
-	}
-	if _, multi := tree["scaleset"]; multi {
-		return errors.New("config uses [[scaleset]] entries; the panel edits only single scale set configs")
-	}
-	if err := c.apply(tree); err != nil {
-		return err
-	}
-	out, err := toml.Marshal(tree)
-	if err != nil {
-		return fmt.Errorf("encode config: %w", err)
-	}
-	// Keep the extension: `runner validate` picks the config type from it (viper).
-	ext := filepath.Ext(o.ConfigPath)
-	newPath := strings.TrimSuffix(o.ConfigPath, ext) + ".new" + ext
-	if err := writeAtomic(newPath, out, 0o600); err != nil {
-		return err
-	}
-	if err := o.Validate(ctx, newPath); err != nil {
-		_ = os.Remove(newPath)
-		return err
-	}
-	if err := copyFile(o.ConfigPath, o.ConfigPath+".bak", 0o600); err != nil {
-		_ = os.Remove(newPath)
-		return fmt.Errorf("backup config: %w", err)
-	}
-	return os.Rename(newPath, o.ConfigPath)
+	file := settings.File{Path: o.ConfigPath, Validate: o.Validate}
+	return file.Update(ctx, c.Apply)
 }
 
 func applyKey(ctx context.Context, o Options) error {
@@ -262,7 +234,7 @@ func applyKey(ctx context.Context, o Options) error {
 	if err := copyFile(keyPath, backup, 0o600); err != nil {
 		return fmt.Errorf("backup key: %w", err)
 	}
-	if err := writeAtomic(keyPath, key, 0o600); err != nil {
+	if err := settings.WriteAtomic(keyPath, key, 0o600); err != nil {
 		return err
 	}
 	if err := o.Validate(ctx, o.ConfigPath); err != nil {
@@ -327,28 +299,6 @@ func writeSnapshot(o Options) error {
 	})
 }
 
-func validateWithSelf(ctx context.Context, configPath string) error {
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(ctx, validateTimeout)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, exe, "validate", "--config", configPath).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("runner validate failed: %s", tail(out, 2000))
-	}
-	return nil
-}
-
-func tail(b []byte, n int) string {
-	s := strings.TrimSpace(string(b))
-	if len(s) > n {
-		s = "…" + s[len(s)-n:]
-	}
-	return s
-}
-
 func loadTree(path string) (map[string]any, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -383,7 +333,7 @@ func writeJSON(path string, v any) error {
 		return err
 	}
 	// Outbox files hold no secrets and must be readable by the panel's user.
-	return writeAtomic(path, append(data, '\n'), 0o644)
+	return settings.WriteAtomic(path, append(data, '\n'), 0o644)
 }
 
 func copyFile(src, dst string, perm os.FileMode) error {
@@ -391,28 +341,5 @@ func copyFile(src, dst string, perm os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(dst, data, perm)
-}
-
-// writeAtomic writes through a temp file in the same directory and renames it,
-// so a reader never sees a half-written file.
-func writeAtomic(path string, data []byte, perm os.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	defer func() { _ = os.Remove(name) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(perm); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(name, path)
+	return settings.WriteAtomic(dst, data, perm)
 }
