@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/ysya/runscaler/internal/management/contract"
 )
 
 type operations struct {
@@ -25,10 +26,7 @@ type operations struct {
 	logger *slog.Logger
 }
 
-type operation struct {
-	ID    string `json:"id"`
-	State string `json:"state"`
-}
+type operation = contract.Operation
 
 func (s *Store) startOperations(supervised bool, api ReadAPI, logger *slog.Logger) (*operations, error) {
 	ops := &operations{store: s, boot: uuid.NewString(), logger: logger}

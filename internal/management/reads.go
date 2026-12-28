@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/ysya/runscaler/internal/health"
+	"github.com/ysya/runscaler/internal/management/contract"
 	"github.com/ysya/runscaler/internal/settings"
 )
 
@@ -63,7 +64,7 @@ func (api ReadAPI) handler(managerID string) authorizedHandler {
 	}
 }
 
-func (api ReadAPI) capabilities(managerID string, g Grants) map[string]any {
+func (api ReadAPI) capabilities(managerID string, g Grants) contract.Capabilities {
 	actions, groups, fields := []string{}, []string{}, []string{}
 	for _, action := range []string{"status:read", "config:read"} {
 		if g.Allows(action, "", "") {
@@ -105,7 +106,7 @@ func (api ReadAPI) capabilities(managerID string, g Grants) map[string]any {
 			}
 		}
 	}
-	return map[string]any{"api_version": "v2", "manager_id": managerID, "actions": actions, "groups": groups, "fields": fields}
+	return contract.Capabilities{ApiVersion: "v2", ManagerId: managerID, Actions: actions, Groups: groups, Fields: fields}
 }
 
 func (api ReadAPI) visibleConfig(g Grants) (map[string]any, string) {

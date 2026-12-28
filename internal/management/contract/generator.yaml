@@ -1,0 +1,6 @@
+package: contract
+generate:
+  models: true
+  client: true
+  std-http-server: true
+output: generated.go

@@ -1,0 +1,219 @@
+openapi: 3.0.3
+info:
+  title: Runscaler HTTPS management
+  version: 2.0.0
+servers:
+  - url: https://localhost:8443
+security:
+  - bearer: []
+paths:
+  /api/v2/capabilities:
+    get:
+      operationId: getCapabilities
+      responses:
+        '200':
+          description: Effective grants and durable manager identity
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Capabilities'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v2/status:
+    get:
+      operationId: getStatus
+      responses:
+        '200':
+          description: Visible runner groups and recomputed totals
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Status'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v2/config:
+    get:
+      operationId: getConfig
+      responses:
+        '200':
+          description: Granted startup configuration and its revision
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConfigResponse'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v2/settings:
+    get:
+      operationId: getSettings
+      responses:
+        '200':
+          description: Single-group desired values filtered by client
+          headers:
+            ETag:
+              required: true
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Settings'}
+        default: {$ref: '#/components/responses/Failure'}
+    patch:
+      operationId: patchSettings
+      parameters:
+        - {$ref: '#/components/parameters/Intent'}
+        - name: If-Match
+          in: header
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SettingsPatch'}
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v2/actions/restart:
+    post:
+      operationId: restart
+      parameters:
+        - {$ref: '#/components/parameters/Intent'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false}
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v2/operations/{id}:
+    get:
+      operationId: getOperation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Operation owned by the current client
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        default: {$ref: '#/components/responses/Failure'}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  parameters:
+    Intent:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, pattern: '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'}
+  responses:
+    Accepted:
+      description: Durable operation accepted. Poll the Location with the same client identity.
+      headers:
+        Location:
+          required: true
+          schema: {type: string}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Operation'}
+    Failure:
+      description: Invalid input (400, 422), authentication (401), grants (403), unavailable resource (404), method (405), conflict (409), stale revision (412), oversized body (413), missing precondition (428), rate limit (429) or unavailable service (503).
+  schemas:
+    Capabilities:
+      type: object
+      required: [manager_id, api_version, actions, groups, fields]
+      additionalProperties: false
+      properties:
+        manager_id: {type: string}
+        api_version: {type: string, enum: [v2]}
+        actions: {type: array, items: {type: string}}
+        groups: {type: array, items: {type: string}}
+        fields: {type: array, items: {type: string}}
+    Operation:
+      type: object
+      additionalProperties: false
+      required: [id, state]
+      properties:
+        id: {type: string, x-go-name: ID}
+        state:
+          type: string
+          enum: [queued, draining, succeeded, indeterminate]
+          x-go-type: string
+    Minimum:
+      oneOf:
+        - {type: integer, minimum: 0}
+        - {type: string, enum: [auto]}
+    Settings:
+      type: object
+      additionalProperties: false
+      properties:
+        min_runners: {$ref: '#/components/schemas/Minimum'}
+        max_runners: {type: integer, minimum: 1}
+        log_level: {type: string}
+        drain_timeout: {type: string}
+    SettingsPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        min_runners:
+          oneOf:
+            - {type: integer, minimum: 0, maximum: 1}
+            - {type: string, enum: [auto]}
+        max_runners: {type: integer, minimum: 1, maximum: 2}
+        log_level: {type: string, enum: [debug, info, warn, error]}
+        drain_timeout: {type: string, description: Go duration from 1m to 30m}
+    ConfigResponse:
+      type: object
+      required: [config, revision]
+      additionalProperties: false
+      properties:
+        config: {$ref: '#/components/schemas/PublicConfig'}
+        revision: {type: string, pattern: '^[a-f0-9]{64}$'}
+    PublicConfig:
+      type: object
+      required: [scale_sets]
+      additionalProperties: false
+      properties:
+        log_level: {type: string}
+        drain_timeout: {type: string}
+        scale_sets:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+              name: {type: string}
+              min_runners: {$ref: '#/components/schemas/Minimum'}
+              max_runners: {type: integer}
+    Totals:
+      type: object
+      required: [idle, busy, provisioning, removing]
+      additionalProperties: false
+      properties:
+        idle: {type: integer, minimum: 0}
+        busy: {type: integer, minimum: 0}
+        provisioning: {type: integer, minimum: 0}
+        removing: {type: integer, minimum: 0}
+    Status:
+      type: object
+      required: [scale_sets, totals]
+      additionalProperties: false
+      properties:
+        config_revision: {type: string, pattern: '^[a-f0-9]{64}$'}
+        totals: {$ref: '#/components/schemas/Totals'}
+        scale_sets:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, state]
+            properties:
+              name: {type: string}
+              state: {type: string, enum: [missing, reconnecting, ready]}
+              last_connected: {type: string}
+              idle: {type: integer, minimum: 0}
+              busy: {type: integer, minimum: 0}
+              provisioning: {type: integer, minimum: 0}
+              removing: {type: integer, minimum: 0}
