@@ -59,12 +59,12 @@ func TestSupervisedHTTPSRestart(t *testing.T) {
 	}
 	addr := ln.Addr().String()
 	cfg.Port = ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
+	checkClose(t, ln)
 	s, err := OpenStore(t.Context(), cfg.Database)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer checkClose(t, s)
 	issue := func(name string) string {
 		key, err := s.Issue(t.Context(), name, time.Now().Add(time.Hour), Grants{Actions: []string{"restart"}, Groups: []string{"*"}})
 		if err != nil {
@@ -73,7 +73,7 @@ func TestSupervisedHTTPSRestart(t *testing.T) {
 		return key
 	}
 	owner, other := issue("owner"), issue("other")
-	s.Close()
+	checkClose(t, s)
 	cert, err := os.ReadFile(cfg.Certificate)
 	if err != nil {
 		t.Fatal(err)

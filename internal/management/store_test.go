@@ -1,10 +1,18 @@
 package management
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func checkClose(t testing.TB, resource io.Closer) {
+	t.Helper()
+	if err := resource.Close(); err != nil {
+		t.Errorf("close %T: %v", resource, err)
+	}
+}
 
 func TestStoreReopen(t *testing.T) {
 	dir := t.TempDir()
@@ -28,7 +36,7 @@ func TestStoreReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer checkClose(t, s)
 	if id == "" || id != s.managerID {
 		t.Fatal("manager identity changed")
 	}
@@ -42,7 +50,7 @@ func TestStoreReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	if newer, err := OpenStore(t.Context(), path); err == nil {
-		newer.Close()
+		checkClose(t, newer)
 		t.Fatal("accepted a newer schema")
 	}
 }

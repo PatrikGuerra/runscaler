@@ -17,7 +17,7 @@ func TestRestartRecovery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { store.Close() })
+		t.Cleanup(func() { checkClose(t, store) })
 		return store
 	}
 	s := open()
@@ -73,7 +73,7 @@ func TestRestartRecovery(t *testing.T) {
 	check(other, 404, "")
 	ready = true
 	check(owner, 200, "draining")
-	s.Close()
+	checkClose(t, s)
 	s = open()
 	ops = start(true)
 	ready = false

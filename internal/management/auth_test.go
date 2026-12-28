@@ -12,7 +12,7 @@ func TestIndependentTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer checkClose(t, store)
 	issue := func(name string) string {
 		key, err := store.Issue(t.Context(), name, time.Now().Add(time.Hour), Grants{Actions: []string{"status:read"}, Groups: []string{name}})
 		if err != nil {
@@ -53,7 +53,7 @@ func TestIndependentTokens(t *testing.T) {
 	if _, err := auth(b); !errors.Is(err, errUnauthorized) {
 		t.Fatal("expired", err)
 	}
-	store.Close()
+	checkClose(t, store)
 	if _, err := auth(b); err == nil || errors.Is(err, errUnauthorized) {
 		t.Fatal("unavailable store", err)
 	}

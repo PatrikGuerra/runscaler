@@ -19,7 +19,7 @@ func TestVisibleReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer checkClose(t, store)
 	g := Grants{Actions: []string{"config:read", "status:read"}, Groups: []string{"alpha", "beta", "pending"}, Fields: []string{"min_runners", "log_level"}}
 	token, err := store.Issue(t.Context(), "reader", time.Now().Add(time.Hour), g)
 	if err != nil {

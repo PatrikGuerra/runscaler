@@ -153,7 +153,7 @@ func (ops *operations) reserve(ctx context.Context, actor, key string, digest [3
 	if err != nil {
 		return operation{}, false, 503
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var op operation
 	var previous []byte
 	err = tx.QueryRowContext(ctx, "SELECT id,state,fingerprint FROM operations WHERE actor=? AND intent=?", actor, key).Scan(&op.ID, &op.State, &previous)

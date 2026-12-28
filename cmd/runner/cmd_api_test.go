@@ -48,7 +48,9 @@ func TestTokenCommandHTTPS(t *testing.T) {
 		t.Fatal(err)
 	}
 	addr := listener.Addr()
-	listener.Close()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
 	body := fmt.Sprintf("enabled=true\naddress='127.0.0.1'\nport=%d\ncertificate=%q\nkey=%q\ndatabase=%q\n", addr.(*net.TCPAddr).Port, certPath, keyPath, filepath.Join(dir, "auth.db"))
 	path := write("management.toml", []byte(body))
 	t.Setenv("RUNNER_MANAGEMENT_CONFIG", path)
@@ -75,8 +77,10 @@ func TestTokenCommandHTTPS(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		io.Copy(io.Discard, response.Body)
-		response.Body.Close()
+		defer response.Body.Close()
+		if _, err := io.Copy(io.Discard, response.Body); err != nil {
+			t.Fatal(err)
+		}
 		if response.StatusCode != want {
 			t.Fatalf("got %d, want %d", response.StatusCode, want)
 		}

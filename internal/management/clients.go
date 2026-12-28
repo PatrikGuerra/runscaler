@@ -22,7 +22,7 @@ func (s *Store) List(ctx context.Context) ([]ClientInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	clients := []ClientInfo{}
 	for rows.Next() {
 		var client ClientInfo
@@ -49,7 +49,7 @@ func (s *Store) Rotate(ctx context.Context, name string, expires time.Time) (str
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var id string
 	if err := tx.QueryRowContext(ctx, "SELECT id FROM clients WHERE name=?", name).Scan(&id); err != nil {
 		return "", err

@@ -21,21 +21,20 @@ func newAPICommand() *cobra.Command {
 		var ttl time.Duration
 		var grants management.Grants
 		flags := sub.Flags()
-		if verb == "create" {
+		switch verb {
+		case "create":
 			flags.StringVar(&name, "name", "", "Client name")
-		} else if verb == "rotate" || verb == "revoke" {
+			flags.StringSliceVar(&grants.Actions, "scopes", nil, "Granted operations")
+			flags.StringSliceVar(&grants.Groups, "groups", nil, "Visible scale sets (* for all)")
+			flags.StringSliceVar(&grants.Fields, "fields", nil, "Granted configuration fields")
+		case "rotate", "revoke":
 			sub.Use += " NAME"
 			sub.Args = cobra.ExactArgs(1)
 		}
 		if verb == "create" || verb == "rotate" {
 			flags.DurationVar(&ttl, "ttl", 90*24*time.Hour, "Credential lifetime")
 		}
-		if verb == "create" {
-			flags.StringSliceVar(&grants.Actions, "scopes", nil, "Granted operations")
-			flags.StringSliceVar(&grants.Groups, "groups", nil, "Visible scale sets (* for all)")
-			flags.StringSliceVar(&grants.Fields, "fields", nil, "Granted configuration fields")
-		}
-		sub.RunE = func(cmd *cobra.Command, args []string) error {
+		sub.RunE = func(cmd *cobra.Command, args []string) (result error) {
 			if len(args) == 1 {
 				name = args[0]
 			}
@@ -54,7 +53,11 @@ func newAPICommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() {
+				if closeErr := store.Close(); closeErr != nil {
+					result = errors.Join(result, errors.New("could not close management database"))
+				}
+			}()
 			var secret string
 			switch verb {
 			case "create":

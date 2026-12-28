@@ -17,7 +17,7 @@ func TestProtectedRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer checkClose(t, s)
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	handler := s.protect(cfg, logger, func(w http.ResponseWriter, r *http.Request, c Client) int {
@@ -63,7 +63,7 @@ func TestProtectedRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	checkClose(t, s)
 	check(b, 503)
 	for _, key := range []string{a, b} {
 		if strings.Contains(logs.String(), key) || bytes.Contains(raw, []byte(key)) {

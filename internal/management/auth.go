@@ -38,7 +38,7 @@ func (s *Store) Issue(ctx context.Context, name string, expires time.Time, grant
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	id := uuid.NewString()
 	if _, err := tx.ExecContext(ctx, "INSERT INTO clients(id,name,grants) VALUES(?,?,?)", id, name, string(data)); err != nil {
 		return "", err

@@ -20,7 +20,7 @@ func TestHTTPSLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reserved.Close()
+	defer func() { _ = reserved.Close() }()
 	cfg.Port = reserved.Addr().(*net.TCPAddr).Port
 	disabled := cfg
 	disabled.Enabled = false
@@ -81,7 +81,7 @@ func TestHTTPSLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer checkClose(t, conn)
 	if err := conn.SetDeadline(time.Now().Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestHTTPSLifecycle(t *testing.T) {
 	}
 	stop()
 	if conn, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
-		conn.Close()
+		checkClose(t, conn)
 		t.Fatal("port still open")
 	}
 }

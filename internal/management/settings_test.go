@@ -20,7 +20,7 @@ func TestSettingsPreconditions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer checkClose(t, store)
 	client := Client{ID: uuid.NewString(), Grants: Grants{Actions: []string{"settings:read", "settings:write", "restart"}, Groups: []string{"*"}, Fields: []string{"min_runners", "max_runners", "log_level"}}}
 	if _, err := store.db.Exec("INSERT INTO clients(id,name,grants) VALUES(?,?,?)", client.ID, "editor", "{}"); err != nil {
 		t.Fatal(err)

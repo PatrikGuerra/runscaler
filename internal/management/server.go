@@ -41,15 +41,22 @@ func StartHTTPS(cfg HTTPSConfig, api ReadAPI, logger *slog.Logger) (func(), erro
 	if err != nil {
 		return nil, errors.New("cannot open private management database")
 	}
+	closeStore := func() {
+		if err := store.Close(); err != nil {
+			logger.Warn("Management database close failed")
+		}
+	}
 	listener, err := net.Listen("tcp", net.JoinHostPort(cfg.Address, strconv.Itoa(cfg.Port)))
 	if err != nil {
-		store.Close()
+		closeStore()
 		return nil, err
 	}
 	api.operations, err = store.startOperations(cfg.Supervised, api, logger)
 	if err != nil {
-		listener.Close()
-		store.Close()
+		if closeErr := listener.Close(); closeErr != nil {
+			logger.Warn("Management listener close failed")
+		}
+		closeStore()
 		return nil, errors.New("cannot reconcile management operations")
 	}
 	settings := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}}
@@ -57,9 +64,7 @@ func StartHTTPS(cfg HTTPSConfig, api ReadAPI, logger *slog.Logger) (func(), erro
 	stop := serve(tls.NewListener(listener, settings), handler, logger, true)
 	return func() {
 		stop()
-		if err := store.Close(); err != nil {
-			logger.Warn("Management database close failed")
-		}
+		closeStore()
 	}, nil
 }
 

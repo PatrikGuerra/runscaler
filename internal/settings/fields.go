@@ -101,7 +101,7 @@ func between(field string, v, lo, hi int) error {
 	return nil
 }
 
-// apply writes the editable fields into a decoded config.toml tree.
+// Apply writes the editable fields into a decoded config.toml tree.
 func (c EditableConfig) Apply(tree map[string]any) error {
 	tree["url"] = c.URL
 	tree["name"] = c.Name
@@ -125,7 +125,7 @@ func (c EditableConfig) Apply(tree map[string]any) error {
 	return nil
 }
 
-// editableFrom reads the editable fields back out of a decoded config tree.
+// EditableFrom reads the editable fields back out of a decoded config tree.
 func EditableFrom(tree map[string]any) EditableConfig {
 	docker, _ := tree["docker"].(map[string]any)
 	return EditableConfig{
