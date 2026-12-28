@@ -80,7 +80,7 @@ func operationName(r *http.Request) string {
 		return "operations:read"
 	}
 	switch r.URL.Path {
-	case "/api/v2/capabilities", "/api/v2/status", "/api/v2/config", "/api/v2/actions/restart":
+	case "/api/v2/capabilities", "/api/v2/status", "/api/v2/config", "/api/v2/actions/restart", "/api/v2/settings":
 		return r.URL.Path
 	default:
 		return "unknown"

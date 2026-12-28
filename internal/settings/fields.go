@@ -40,13 +40,13 @@ func (c EditableConfig) Validate() error {
 	if !namePattern.MatchString(c.Name) {
 		return fmt.Errorf("name: must match %s", namePattern)
 	}
-	if err := between("maxRunners", c.MaxRunners, 1, 2); err != nil {
+	if err := ValidateLimit("maxRunners", c.MaxRunners); err != nil {
 		return err
 	}
 	if err := between("concurrent", c.Concurrent, 1, 2); err != nil {
 		return err
 	}
-	if err := between("minRunners", c.MinRunners, 0, 1); err != nil {
+	if err := ValidateLimit("minRunners", c.MinRunners); err != nil {
 		return err
 	}
 	if err := between("dockerMemoryMb", c.DockerMemoryMB, 256, 1536); err != nil {
@@ -61,12 +61,34 @@ func (c EditableConfig) Validate() error {
 	if !runnerImagePattern.MatchString(c.RunnerImage) {
 		return fmt.Errorf("runnerImage: must be ghcr.io/actions/actions-runner:<x.y.z>")
 	}
-	d, err := time.ParseDuration(c.DrainTimeout)
+	if err := ValidateDrainTimeout(c.DrainTimeout); err != nil {
+		return err
+	}
+	return ValidateLogLevel(c.LogLevel)
+}
+
+func ValidateLimit(field string, value int) error {
+	switch field {
+	case "maxRunners":
+		return between(field, value, 1, 2)
+	case "minRunners":
+		return between(field, value, 0, 1)
+	default:
+		return fmt.Errorf("unknown runner limit")
+	}
+}
+
+func ValidateDrainTimeout(timeout string) error {
+	d, err := time.ParseDuration(timeout)
 	if err != nil || d < time.Minute || d > 30*time.Minute {
 		// 30m keeps the drain inside the container's 31m stop_grace_period.
 		return fmt.Errorf("drainTimeout: must be a duration between 1m and 30m")
 	}
-	if !logLevels[c.LogLevel] {
+	return nil
+}
+
+func ValidateLogLevel(level string) error {
+	if !logLevels[level] {
 		return fmt.Errorf("logLevel: must be debug, info, warn or error")
 	}
 	return nil

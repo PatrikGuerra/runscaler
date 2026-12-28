@@ -35,7 +35,7 @@ func TestStoreReopen(t *testing.T) {
 	if _, err := s.db.Exec("INSERT INTO tokens VALUES ('test','unknown',zeroblob(32),1,NULL)"); err == nil {
 		t.Fatal("missing foreign key check")
 	}
-	if _, err := s.db.Exec("PRAGMA user_version=4"); err != nil {
+	if _, err := s.db.Exec("PRAGMA user_version=5"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {

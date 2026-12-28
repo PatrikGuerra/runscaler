@@ -8,9 +8,11 @@ import (
 	"slices"
 
 	"github.com/ysya/runscaler/internal/health"
+	"github.com/ysya/runscaler/internal/settings"
 )
 
 type ReadAPI struct {
+	Settings     settings.File
 	RequestDrain func()
 	operations   *operations
 	Config       Config
@@ -21,6 +23,9 @@ func (api ReadAPI) handler(managerID string) authorizedHandler {
 	return func(w http.ResponseWriter, r *http.Request, client Client) int {
 		grants := client.Grants
 		if api.operations != nil {
+			if r.URL.Path == "/api/v2/settings" {
+				return api.settings(w, r, client)
+			}
 			if code := api.operations.route(w, r, client); code != 0 {
 				return code
 			}
@@ -68,6 +73,12 @@ func (api ReadAPI) capabilities(managerID string, g Grants) map[string]any {
 	if api.operations != nil && api.operations.canRestart(g) {
 		actions = append(actions, "restart")
 	}
+	if api.settingsAvailable() && len(g.Fields) > 0 && g.Allows("settings:read", api.Config.ScaleSets[0].Name, "") {
+		actions = append(actions, "settings:read")
+		if api.operations != nil && api.operations.canRestart(g) && g.Allows("settings:write", "*", "") {
+			actions = append(actions, "settings:write")
+		}
+	}
 	if len(actions) > 0 {
 		for _, ss := range api.Config.ScaleSets {
 			if slices.Contains(g.Groups, "*") || slices.Contains(g.Groups, ss.Name) {
@@ -83,6 +94,13 @@ func (api ReadAPI) capabilities(managerID string, g Grants) map[string]any {
 		}
 		for _, field := range []string{"log_level", "drain_timeout"} {
 			if g.Allows("config:read", "*", field) {
+				fields = append(fields, field)
+			}
+		}
+	}
+	if slices.Contains(actions, "settings:read") {
+		for _, field := range g.Fields {
+			if !slices.Contains(fields, field) {
 				fields = append(fields, field)
 			}
 		}

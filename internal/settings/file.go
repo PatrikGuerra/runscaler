@@ -18,6 +18,7 @@ import (
 // The manager owns a single configuration file. Serialize all edits, including
 // validation in the child process, across the inbox and HTTPS handlers.
 var writers sync.Mutex
+var ErrInvalid = errors.New("candidate validation failed")
 var ErrChanged = errors.New("source configuration changed")
 var ErrMultiple = errors.New("config uses [[scaleset]] entries; the panel edits only single scale set configs")
 
@@ -75,7 +76,7 @@ func (f File) Update(ctx context.Context, edit func(map[string]any) error) error
 		validate = ValidateWithSelf
 	}
 	if err := validate(ctx, path); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
 	if err := ctx.Err(); err != nil {
 		return err

@@ -37,6 +37,7 @@ import (
 	"github.com/ysya/runscaler/internal/metrics"
 	"github.com/ysya/runscaler/internal/provider"
 	"github.com/ysya/runscaler/internal/regsweep"
+	"github.com/ysya/runscaler/internal/settings"
 	"github.com/ysya/runscaler/internal/versioncheck"
 )
 
@@ -571,6 +572,7 @@ func runManager(ctx context.Context, cfg config.Config, drain <-chan struct{}, r
 	}
 	if https.Enabled {
 		reads := management.ReadAPI{Config: public, Snapshot: healthServer.Snapshot, RequestDrain: requestDrain}
+		reads.Settings = settings.File{Path: viper.ConfigFileUsed()}
 		closeHTTPS, err := management.StartHTTPS(https, reads, logger)
 		if err != nil {
 			return fmt.Errorf("start management HTTPS: %w", err)

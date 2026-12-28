@@ -105,7 +105,15 @@ func (s *Store) initialize(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, "PRAGMA user_version=3"); err != nil {
 			return err
 		}
+		fallthrough
 	case 3:
+		if _, err := tx.ExecContext(ctx, "ALTER TABLE operations ADD COLUMN desired TEXT"); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "PRAGMA user_version=4"); err != nil {
+			return err
+		}
+	case 4:
 	default:
 		return errors.New("unsupported management schema version")
 	}
